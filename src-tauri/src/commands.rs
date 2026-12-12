@@ -65,35 +65,43 @@ pub fn set_split(app: AppHandle, split: f64, persist: bool) {
     views::apply_layout(&app);
 }
 
-/// Async, so it runs off the UI thread: registering a global shortcut waits for the UI thread.
-#[tauri::command]
-pub async fn update_settings(
-    app: AppHandle,
+/// Settings changed on the settings page; absent fields stay as they are.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SettingsChange {
     close_to_tray: Option<bool>,
     notifications: Option<bool>,
     autostart: Option<bool>,
     start_in_tray: Option<bool>,
+    show_tasks: Option<bool>,
     global_shortcut: Option<String>,
     auto_update: Option<bool>,
-) -> CmdResult<ShellState> {
+}
+
+/// Async, so it runs off the UI thread: registering a global shortcut waits for the UI thread.
+#[tauri::command]
+pub async fn update_settings(app: AppHandle, change: SettingsChange) -> CmdResult<ShellState> {
     app.state::<AppState>().update_settings(|s| {
-        if let Some(v) = auto_update {
+        if let Some(v) = change.auto_update {
             s.auto_update = v;
         }
-        if let Some(v) = start_in_tray {
+        if let Some(v) = change.start_in_tray {
             s.start_in_tray = v;
         }
-        if let Some(v) = close_to_tray {
+        if let Some(v) = change.close_to_tray {
             s.close_to_tray = v;
         }
-        if let Some(v) = notifications {
+        if let Some(v) = change.notifications {
             s.notifications = v;
         }
     });
-    if let Some(input) = global_shortcut {
+    if let Some(show) = change.show_tasks {
+        views::set_show_tasks(&app, show).map_err(|e| e.to_string())?;
+    }
+    if let Some(input) = change.global_shortcut {
         crate::shortcut::change(&app, &input)?;
     }
-    if let Some(enable) = autostart {
+    if let Some(enable) = change.autostart {
         let launcher = app.autolaunch();
         let result = if enable { launcher.enable() } else { launcher.disable() };
         result.map_err(|e| e.to_string())?;

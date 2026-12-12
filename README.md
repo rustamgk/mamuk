@@ -2,7 +2,7 @@
 
 Gmail, Google Calendar, Google Tasks, Google Keep, Gemini and Google Drive in one lightweight Windows 11 desktop app. It is written in Rust with [Tauri 2](https://v2.tauri.app) on the system WebView2 runtime.
 
-- **Home**: Calendar and Tasks, stacked or side by side (button in the sidebar), with a draggable splitter between them
+- **Home**: Calendar and Tasks, stacked or side by side (button in the sidebar), with a draggable splitter between them; or Calendar alone (Settings → Show Tasks with Calendar)
 - **Mail**: Gmail
 - **Keep**: Google Keep notes
 - **Gemini**: Google's AI assistant, signed in with the same account

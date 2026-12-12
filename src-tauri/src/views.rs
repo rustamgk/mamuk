@@ -141,9 +141,15 @@ pub fn build_main_window(app: &AppHandle) -> tauri::Result<Window> {
 
     // Gmail and Calendar start at once so their notifications work from the first minute; Tasks
     // and Keep wait until their tab is opened, unless it is the start tab.
-    let start = app.state::<AppState>().inner.lock().unwrap().tab;
+    let (start, settings) = {
+        let state = app.state::<AppState>();
+        let inner = state.inner.lock().unwrap();
+        (inner.tab, inner.settings.clone())
+    };
     for service in Service::ALL {
-        if matches!(service, Service::Gmail | Service::Calendar) || start.services().contains(&service) {
+        let early =
+            matches!(service, Service::Gmail | Service::Calendar) || start.services().contains(&service);
+        if early && settings.wants(service) {
             create_service_webview(app, &window, service)?;
         }
     }
@@ -235,13 +241,7 @@ pub fn apply_layout(app: &AppHandle) {
     }
     let state = app.state::<AppState>();
     let mut inner = state.inner.lock().unwrap();
-    let plan = layout::compute(
-        inner.tab,
-        size.width,
-        size.height,
-        inner.settings.home_layout(),
-        inner.settings.home_split(),
-    );
+    let plan = layout::compute(inner.tab, size.width, size.height, inner.settings.home_view());
     for (service, rect) in plan.bounds {
         let Some(webview) = app.get_webview(service.label()) else { continue };
         let was_shown = inner.shown.contains(&service);
@@ -267,7 +267,8 @@ pub fn apply_layout(app: &AppHandle) {
 
 /// Show a tab, creating its webviews if needed. Not on the UI thread.
 pub fn switch_tab(app: &AppHandle, tab: Tab) -> tauri::Result<()> {
-    for service in tab.services() {
+    let settings = app.state::<AppState>().inner.lock().unwrap().settings.clone();
+    for service in tab.services().iter().filter(|s| settings.wants(**s)) {
         ensure_webview(app, *service)?;
     }
     {
@@ -455,6 +456,17 @@ pub fn set_home_layout(app: &AppHandle, home: HomeLayout) {
     app.state::<AppState>().update_settings(|s| s.home_layout = home.as_str().into());
     apply_layout(app);
     emit_state(app);
+}
+
+/// Show Tasks next to Calendar, or Calendar alone. Not on the UI thread.
+pub fn set_show_tasks(app: &AppHandle, show: bool) -> tauri::Result<()> {
+    app.state::<AppState>().update_settings(|s| s.show_tasks = show);
+    if show {
+        ensure_webview(app, Service::Tasks)?;
+    }
+    apply_layout(app);
+    emit_state(app);
+    Ok(())
 }
 
 /// Open the settings page (from a toast). Not on the UI thread.

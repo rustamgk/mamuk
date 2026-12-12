@@ -24,6 +24,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--fg); user-select: none; }
+[hidden] { display: none !important; }
 
 .sidebar {
   position: fixed; inset: 0 auto 0 0; width: var(--sidebar);

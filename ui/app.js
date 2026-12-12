@@ -22,12 +22,13 @@ function render(next) {
   badge.textContent = state.unread > 99 ? "99+" : String(state.unread);
 
   $(".settings").hidden = state.tab !== "settings";
-  $(".splitter").hidden = state.tab !== "home";
+  const tasks = state.settings.showTasks;
+  $(".splitter").hidden = state.tab !== "home" || !tasks;
   const side = homeLayout() === "side";
   $(".splitter").classList.toggle("side", side);
   $(".splitter").setAttribute("aria-orientation", side ? "vertical" : "horizontal");
   const toggle = $("#homeLayout");
-  toggle.hidden = state.tab !== "home";
+  toggle.hidden = state.tab !== "home" || !tasks;
   toggle.classList.toggle("side", side);
   toggle.title = side ? "Put Tasks below Calendar" : "Put Calendar and Tasks side by side";
   $("#homeLayoutSelect").value = homeLayout();
@@ -35,6 +36,8 @@ function render(next) {
 
   $("#autostart").value = !state.autostart ? "off" : state.settings.startInTray ? "tray" : "taskbar";
   $("#closeToTray").checked = state.settings.closeToTray;
+  $("#showTasks").checked = tasks;
+  $("#homeLayoutRow").hidden = !tasks;
   $("#notifications").checked = state.settings.notifications;
   $("#autoUpdate").checked = state.settings.autoUpdate;
   document.querySelectorAll(".version").forEach((e) => (e.textContent = state.version));
@@ -145,19 +148,20 @@ $("#updateButton").addEventListener("click", (e) => {
 const setting = (id, key) =>
   $(id).addEventListener("change", async (e) => {
     try {
-      render(await invoke("update_settings", { [key]: e.target.checked }));
+      render(await invoke("update_settings", { change: { [key]: e.target.checked } }));
     } catch (err) {
       e.target.checked = !e.target.checked;
       alert(`Could not change the setting: ${err}`);
     }
   });
 setting("#closeToTray", "closeToTray");
+setting("#showTasks", "showTasks");
 setting("#notifications", "notifications");
 setting("#autoUpdate", "autoUpdate");
 $("#autostart").addEventListener("change", async (e) => {
   const mode = e.target.value;
   try {
-    render(await invoke("update_settings", { autostart: mode !== "off", startInTray: mode === "tray" }));
+    render(await invoke("update_settings", { change: { autostart: mode !== "off", startInTray: mode === "tray" } }));
   } catch (err) {
     render(state);
     alert(`Could not change the setting: ${err}`);
@@ -182,7 +186,7 @@ const isModifier = (code) => /^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(c
 
 async function setShortcut(value) {
   try {
-    render(await invoke("update_settings", { globalShortcut: value }));
+    render(await invoke("update_settings", { change: { globalShortcut: value } }));
     shortcutHint.textContent = hintText;
     shortcutHint.classList.remove("error");
   } catch (err) {

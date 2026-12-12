@@ -146,21 +146,30 @@ pub fn home(home: HomeLayout, x: f64, w: f64, h: f64, split: f64) -> (Rect, Rect
     }
 }
 
+/// How the Home tab is arranged.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HomeView {
+    pub layout: HomeLayout,
+    /// Calendar's share, as in [`home`].
+    pub split: f64,
+    /// Show Tasks next to Calendar; when off, Calendar fills the tab.
+    pub tasks: bool,
+}
+
 /// Compute the bounds for `tab` in a window of `width` x `height` logical pixels.
-pub fn compute(tab: Tab, width: f64, height: f64, home_layout: HomeLayout, split: f64) -> Layout {
+pub fn compute(tab: Tab, width: f64, height: f64, view: HomeView) -> Layout {
     let x = SIDEBAR_WIDTH;
     let w = (width - SIDEBAR_WIDTH).max(0.0);
     let h = height.max(0.0);
-    let (calendar, tasks) = home(home_layout, x, w, h, split);
+    let full = Rect { x, y: 0.0, width: w, height: h };
+    let (calendar, tasks) = if view.tasks { home(view.layout, x, w, h, view.split) } else { (full, full) };
     let bounds = Service::ALL
         .into_iter()
         .map(|service| {
             let rect = match (tab, service) {
                 (Tab::Home, Service::Calendar) => Some(calendar),
-                (Tab::Home, Service::Tasks) => Some(tasks),
-                (tab, service) if tab != Tab::Home && tab.services().contains(&service) => {
-                    Some(Rect { x, y: 0.0, width: w, height: h })
-                }
+                (Tab::Home, Service::Tasks) => view.tasks.then_some(tasks),
+                (tab, service) if tab != Tab::Home && tab.services().contains(&service) => Some(full),
                 _ => None,
             };
             (service, rect)
@@ -175,7 +184,12 @@ mod tests {
 
     #[test]
     fn stacked_home_splits_the_height() {
-        let l = compute(Tab::Home, 1264.0, 808.0, HomeLayout::Stacked, 0.5);
+        let l = compute(
+            Tab::Home,
+            1264.0,
+            808.0,
+            HomeView { layout: HomeLayout::Stacked, split: 0.5, tasks: true },
+        );
         assert_eq!(l.get(Service::Calendar), Some(Rect { x: 64.0, y: 0.0, width: 1200.0, height: 400.0 }));
         assert_eq!(l.get(Service::Tasks), Some(Rect { x: 64.0, y: 408.0, width: 1200.0, height: 400.0 }));
         assert!(l.get(Service::Gmail).is_none());
@@ -183,8 +197,21 @@ mod tests {
     }
 
     #[test]
+    fn calendar_alone_fills_the_home_tab() {
+        let view = HomeView { layout: HomeLayout::Stacked, split: 0.5, tasks: false };
+        let l = compute(Tab::Home, 1264.0, 808.0, view);
+        assert_eq!(l.get(Service::Calendar), Some(Rect { x: 64.0, y: 0.0, width: 1200.0, height: 808.0 }));
+        assert!(l.get(Service::Tasks).is_none());
+    }
+
+    #[test]
     fn side_by_side_home_splits_the_width() {
-        let l = compute(Tab::Home, 1072.0, 800.0, HomeLayout::SideBySide, 0.6);
+        let l = compute(
+            Tab::Home,
+            1072.0,
+            800.0,
+            HomeView { layout: HomeLayout::SideBySide, split: 0.6, tasks: true },
+        );
         let cal = l.get(Service::Calendar).unwrap();
         let tasks = l.get(Service::Tasks).unwrap();
         assert_eq!(cal, Rect { x: 64.0, y: 0.0, width: 600.0, height: 800.0 });
@@ -200,7 +227,12 @@ mod tests {
             (Tab::Gemini, Service::Gemini),
             (Tab::Drive, Service::Drive),
         ] {
-            let l = compute(tab, 1000.0, 700.0, HomeLayout::SideBySide, 0.5);
+            let l = compute(
+                tab,
+                1000.0,
+                700.0,
+                HomeView { layout: HomeLayout::SideBySide, split: 0.5, tasks: true },
+            );
             assert_eq!(l.get(service), Some(Rect { x: 64.0, y: 0.0, width: 936.0, height: 700.0 }));
             assert_eq!(l.bounds.iter().filter(|(_, r)| r.is_some()).count(), 1);
         }
@@ -208,7 +240,12 @@ mod tests {
 
     #[test]
     fn settings_hides_everything() {
-        let l = compute(Tab::Settings, 1000.0, 700.0, HomeLayout::Stacked, 0.5);
+        let l = compute(
+            Tab::Settings,
+            1000.0,
+            700.0,
+            HomeView { layout: HomeLayout::Stacked, split: 0.5, tasks: true },
+        );
         assert!(l.bounds.iter().all(|(_, r)| r.is_none()));
     }
 
@@ -217,7 +254,7 @@ mod tests {
         assert_eq!(clamp_split(2.0), MAX_SPLIT);
         assert_eq!(clamp_split(f64::NAN), DEFAULT_SPLIT);
         for home in [HomeLayout::Stacked, HomeLayout::SideBySide] {
-            let l = compute(Tab::Home, 10.0, 4.0, home, 0.5);
+            let l = compute(Tab::Home, 10.0, 4.0, HomeView { layout: home, split: 0.5, tasks: true });
             for (_, r) in l.bounds.iter().filter_map(|(s, r)| r.map(|r| (s, r))) {
                 assert!(r.width >= 0.0 && r.height >= 0.0);
             }

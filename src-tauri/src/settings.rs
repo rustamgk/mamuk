@@ -1,7 +1,8 @@
 //! User settings, stored as JSON in the app's config folder (%APPDATA%\io.github.rustamgk.mamuk).
 
+use mamuk_core::Service;
 use mamuk_core::hotkey::DEFAULT_SHORTCUT;
-use mamuk_core::layout::{DEFAULT_SIDE_SPLIT, DEFAULT_SPLIT, HomeLayout, Tab, clamp_split};
+use mamuk_core::layout::{DEFAULT_SIDE_SPLIT, DEFAULT_SPLIT, HomeLayout, HomeView, Tab, clamp_split};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,8 @@ pub struct Settings {
     pub start_in_tray: bool,
     /// Turn web notifications into Windows toasts.
     pub notifications: bool,
+    /// Show Tasks next to Calendar on the Home tab; off leaves Calendar alone.
+    pub show_tasks: bool,
     /// Home tab: "stacked" (Calendar above Tasks) or "side" (side by side).
     pub home_layout: String,
     /// Share of the Home tab's height given to Calendar when stacked.
@@ -38,6 +41,7 @@ impl Default for Settings {
             close_to_tray: true,
             start_in_tray: false,
             notifications: true,
+            show_tasks: true,
             home_layout: HomeLayout::Stacked.as_str().into(),
             split: DEFAULT_SPLIT,
             side_split: DEFAULT_SIDE_SPLIT,
@@ -71,6 +75,16 @@ impl Settings {
             HomeLayout::Stacked => self.split,
             HomeLayout::SideBySide => self.side_split,
         }
+    }
+
+    /// Everything the layout needs to arrange the Home tab.
+    pub fn home_view(&self) -> HomeView {
+        HomeView { layout: self.home_layout(), split: self.home_split(), tasks: self.show_tasks }
+    }
+
+    /// Whether `service`'s page is wanted at all (Tasks can be turned off).
+    pub fn wants(&self, service: Service) -> bool {
+        service != Service::Tasks || self.show_tasks
     }
 
     pub fn set_home_split(&mut self, split: f64) {
