@@ -72,12 +72,16 @@ pub async fn update_settings(
     close_to_tray: Option<bool>,
     notifications: Option<bool>,
     autostart: Option<bool>,
+    start_in_tray: Option<bool>,
     global_shortcut: Option<String>,
     auto_update: Option<bool>,
 ) -> CmdResult<ShellState> {
     app.state::<AppState>().update_settings(|s| {
         if let Some(v) = auto_update {
             s.auto_update = v;
+        }
+        if let Some(v) = start_in_tray {
+            s.start_in_tray = v;
         }
         if let Some(v) = close_to_tray {
             s.close_to_tray = v;

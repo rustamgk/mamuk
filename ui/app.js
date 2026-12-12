@@ -33,7 +33,7 @@ function render(next) {
   $("#homeLayoutSelect").value = homeLayout();
   placeSplitter(homeSplit());
 
-  $("#autostart").checked = state.autostart;
+  $("#autostart").value = !state.autostart ? "off" : state.settings.startInTray ? "tray" : "taskbar";
   $("#closeToTray").checked = state.settings.closeToTray;
   $("#notifications").checked = state.settings.notifications;
   $("#autoUpdate").checked = state.settings.autoUpdate;
@@ -151,10 +151,18 @@ const setting = (id, key) =>
       alert(`Could not change the setting: ${err}`);
     }
   });
-setting("#autostart", "autostart");
 setting("#closeToTray", "closeToTray");
 setting("#notifications", "notifications");
 setting("#autoUpdate", "autoUpdate");
+$("#autostart").addEventListener("change", async (e) => {
+  const mode = e.target.value;
+  try {
+    render(await invoke("update_settings", { autostart: mode !== "off", startInTray: mode === "tray" }));
+  } catch (err) {
+    render(state);
+    alert(`Could not change the setting: ${err}`);
+  }
+});
 $("#registerDefaults").addEventListener("click", () =>
   invoke("register_default_apps").catch((err) => alert(`Could not register Mamuk: ${err}`)),
 );

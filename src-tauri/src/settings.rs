@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 pub struct Settings {
     /// Closing the window hides it to the tray, so mail notifications keep arriving.
     pub close_to_tray: bool,
+    /// When started with Windows: stay hidden in the tray instead of minimised on the taskbar.
+    pub start_in_tray: bool,
     /// Turn web notifications into Windows toasts.
     pub notifications: bool,
     /// Home tab: "stacked" (Calendar above Tasks) or "side" (side by side).
@@ -34,6 +36,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             close_to_tray: true,
+            start_in_tray: false,
             notifications: true,
             home_layout: HomeLayout::Stacked.as_str().into(),
             split: DEFAULT_SPLIT,

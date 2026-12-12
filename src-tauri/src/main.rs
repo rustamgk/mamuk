@@ -90,9 +90,11 @@ fn main() {
             updater::start(&handle);
             log::info!("window and tray ready");
 
-            let minimized = first_actions.contains(&LaunchAction::StartMinimized);
-            if !minimized {
+            // Started with Windows: minimised on the taskbar, or hidden in the tray.
+            if !first_actions.contains(&LaunchAction::StartMinimized) {
                 views::show_main(&handle);
+            } else if !app.state::<AppState>().inner.lock().unwrap().settings.start_in_tray {
+                views::show_minimized(&handle);
             }
             views::handle_actions(&handle, first_actions.clone(), false);
             Ok(())

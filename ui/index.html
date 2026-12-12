@@ -44,7 +44,8 @@
 
     <section>
       <h2>General</h2>
-      <label class="row"><span><strong>Start with Windows</strong><small>Opens minimised in the notification area, so mail and reminders arrive from the start.</small></span><input type="checkbox" id="autostart"></label>
+      <label class="row"><span><strong>Start with Windows</strong><small>Starts out of the way when you sign in to Windows, so mail and reminders arrive from the start.</small></span>
+        <select id="autostart"><option value="off">Off</option><option value="taskbar">Minimised on the taskbar</option><option value="tray">Hidden in the notification area</option></select></label>
       <label class="row"><span><strong>Keep running when closed</strong><small>Closing the window hides it to the notification area.</small></span><input type="checkbox" id="closeToTray"></label>
       <label class="row"><span><strong>Calendar and Tasks</strong><small>Calendar above Tasks, or side by side. The button above Reload in the sidebar switches too; drag the gap between them to resize.</small></span>
         <select id="homeLayoutSelect"><option value="stacked">Calendar above Tasks</option><option value="side">Side by side</option></select></label>

@@ -293,6 +293,14 @@ pub fn switch_tab(app: &AppHandle, tab: Tab) -> tauri::Result<()> {
 pub fn navigate(app: &AppHandle, service: Service, url: Url) -> tauri::Result<()> {
     let webview = ensure_webview(app, service)?;
     switch_tab(app, Tab::of(service))?;
+    // Gmail addresses messages by the #fragment: change only that, so the open page switches to
+    // the message instead of loading Gmail again.
+    if let (Ok(current), Some(fragment)) = (webview.url(), url.fragment())
+        && current.as_str().split('#').next() == url.as_str().split('#').next()
+    {
+        let fragment = serde_json::to_string(fragment).unwrap_or_default();
+        return webview.eval(format!("location.hash = {fragment}"));
+    }
     webview.navigate(url)
 }
 
@@ -316,6 +324,13 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+/// On the taskbar but not in the way: the window and its pages load behind the scenes.
+pub fn show_minimized(app: &AppHandle) {
+    if let Some(window) = app.get_window(MAIN) {
+        let _ = window.minimize();
     }
 }
 

@@ -16,7 +16,8 @@ Windows integration:
 - Downloads end with a toast that opens the file or its folder.
 - A crashed or hung page reloads by itself.
 - Mamuk updates itself from GitHub releases after asking.
-- Mamuk can run in the tray and start with Windows.
+- Mamuk can start with Windows, minimised on the taskbar or hidden in the tray, and keep running in the tray when closed.
+- Clicking a notification opens the message or event in the Mamuk window, not in a separate one.
 - A global shortcut (default **Alt+Shift+M**, changeable in Settings) brings Mamuk forward from any app and hides it again.
 - The window uses the Mica backdrop.
 
