@@ -53,7 +53,7 @@ impl NavPolicy {
             return NavDecision::Allow;
         }
         let host = url.host_str().unwrap_or_default();
-        if host == self.service.host() {
+        if self.service.owns_host(host) {
             self.in_sign_in = false;
             return NavDecision::Allow;
         }
@@ -83,8 +83,9 @@ pub fn decide_new_window(from: Service, url: &Url) -> NewWindowDecision {
         return NewWindowDecision::Popup;
     }
     match url.host_str().and_then(Service::for_host) {
-        // Gmail's pop-out compose and print view, Calendar's print view.
-        Some(s) if s == from => NewWindowDecision::Popup,
+        // Gmail's pop-out compose and print view, Calendar's print view. Drive opens every
+        // document in a new window; those go to the Drive tab instead (Alt+Left goes back).
+        Some(s) if s == from && s != Service::Drive => NewWindowDecision::Popup,
         Some(s) => NewWindowDecision::Route(s, url.clone()),
         None => NewWindowDecision::External(url.clone()),
     }
@@ -159,8 +160,19 @@ mod tests {
         let mut p = NavPolicy::new(Service::Gmail);
         let url = u("https://example.com/news");
         assert_eq!(p.decide(&url), NavDecision::External(url));
-        let docs = u("https://docs.google.com/document/d/1");
-        assert_eq!(p.decide(&docs), NavDecision::External(docs));
+        let meet = u("https://meet.google.com/abc-defg-hij");
+        assert_eq!(p.decide(&meet), NavDecision::External(meet));
+    }
+
+    #[test]
+    fn documents_open_in_the_drive_tab() {
+        let docs = u("https://docs.google.com/document/d/1/edit");
+        let mut gmail = NavPolicy::new(Service::Gmail);
+        assert_eq!(gmail.decide(&docs), NavDecision::Route(Service::Drive, docs.clone()));
+        let mut drive = NavPolicy::new(Service::Drive);
+        assert_eq!(drive.decide(&docs), NavDecision::Allow);
+        // Drive opens documents with window.open; they replace the Drive page instead of a popup.
+        assert_eq!(decide_new_window(Service::Drive, &docs), NewWindowDecision::Route(Service::Drive, docs));
     }
 
     #[test]

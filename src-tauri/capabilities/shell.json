@@ -3,7 +3,9 @@
   "identifier": "shell",
   "description": "The local sidebar and settings page.",
   "local": true,
-  "webviews": ["shell"],
+  "webviews": [
+    "shell"
+  ],
   "permissions": [
     "core:event:default",
     "allow-get-state",
@@ -12,6 +14,9 @@
     "allow-update-settings",
     "allow-reload-tab",
     "allow-register-default-apps",
-    "allow-open-default-apps-settings"
+    "allow-open-default-apps-settings",
+    "allow-set-home-layout",
+    "allow-check-update",
+    "allow-install-update"
   ]
 }

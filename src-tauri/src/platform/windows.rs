@@ -114,13 +114,14 @@ pub fn set_jump_list(aumid: &str, exe: &Path) -> Result<(), String> {
     };
     use windows::core::{HSTRING, Interface};
 
-    const TASKS: [(&str, &str); 6] = [
+    const TASKS: [(&str, &str); 7] = [
         ("Compose email", "--compose"),
         ("New calendar event", "--new-event"),
         ("Mail", "--mail"),
         ("Calendar and Tasks", "--home"),
         ("Keep notes", "--keep"),
         ("Gemini", "--gemini"),
+        ("Drive and Docs", "--drive"),
     ];
 
     let exe = HSTRING::from(exe.as_os_str());
@@ -164,14 +165,206 @@ pub fn set_jump_list(aumid: &str, exe: &Path) -> Result<(), String> {
 
 /// Show a Windows toast; `on_click` runs when the user clicks it.
 pub fn show_toast<F: Fn() + Send + Sync + 'static>(aumid: &str, title: &str, body: &str, on_click: F) {
+    show_toast_with_buttons(aumid, title, body, &[], move |_| on_click());
+}
+
+/// A toast with buttons, each `(label, action)`. `on_activate` gets the action of the button
+/// clicked, or `None` when the toast itself was clicked.
+pub fn show_toast_with_buttons<F>(
+    aumid: &str,
+    title: &str,
+    body: &str,
+    buttons: &[(&str, &str)],
+    on_activate: F,
+) where
+    F: Fn(Option<String>) + Send + Sync + 'static,
+{
     use tauri_winrt_notification::Toast;
-    let toast = Toast::new(aumid).title(title).text1(body).on_activated(move |_action| {
-        on_click();
+    let mut toast = Toast::new(aumid).title(title).text1(body);
+    for (label, action) in buttons {
+        toast = toast.add_button(label, action);
+    }
+    let toast = toast.on_activated(move |action| {
+        on_activate(action);
         Ok(())
     });
     if let Err(e) = toast.show() {
         log::warn!("toast failed: {e:?}");
     }
+}
+
+// ---- Taskbar thumbnail buttons ------------------------------------------------------------------
+
+struct ThumbBar {
+    /// `(id, tooltip, icon)`; the icon is an HICON kept as an integer so it can live in a static.
+    buttons: Vec<(u32, &'static str, isize)>,
+    on_click: Box<dyn Fn(u32) + Send + Sync>,
+    button_created: u32,
+}
+
+static THUMB_BAR: std::sync::OnceLock<ThumbBar> = std::sync::OnceLock::new();
+
+/// Buttons under the taskbar thumbnail. Windows forgets them whenever the taskbar button goes
+/// away (hidden to the tray), so they are added again on every "TaskbarButtonCreated" message,
+/// which the window receives through a subclass procedure. Call once, on the UI thread.
+pub fn set_thumb_buttons<F>(
+    window: &tauri::Window,
+    buttons: &[(u32, &'static str, mamuk_core::glyph::Glyph)],
+    on_click: F,
+) -> Result<(), String>
+where
+    F: Fn(u32) + Send + Sync + 'static,
+{
+    use mamuk_core::glyph;
+    use windows::Win32::UI::Shell::SetWindowSubclass;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateIconFromResourceEx, LR_DEFAULTCOLOR, RegisterWindowMessageW,
+    };
+    use windows::core::w;
+
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    let mut made = Vec::new();
+    for (id, tip, g) in buttons {
+        let image = glyph::ico_image(&glyph::render(*g), glyph::SIZE);
+        let size = glyph::SIZE as i32;
+        let icon =
+            unsafe { CreateIconFromResourceEx(&image, true, 0x0003_0000, size, size, LR_DEFAULTCOLOR) }
+                .map_err(|e| e.to_string())?;
+        made.push((*id, *tip, icon.0 as isize));
+    }
+    let button_created = unsafe { RegisterWindowMessageW(w!("TaskbarButtonCreated")) };
+    THUMB_BAR
+        .set(ThumbBar { buttons: made, on_click: Box::new(on_click), button_created })
+        .map_err(|_| "thumbnail buttons are already set".to_string())?;
+    unsafe {
+        if !SetWindowSubclass(hwnd, Some(thumb_subclass), 0x4D414D, 0).as_bool() {
+            return Err("SetWindowSubclass failed".into());
+        }
+    }
+    // The taskbar button may already exist (window shown before this ran).
+    let _ = add_thumb_buttons(hwnd);
+    Ok(())
+}
+
+fn add_thumb_buttons(hwnd: windows::Win32::Foundation::HWND) -> windows::core::Result<()> {
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+    use windows::Win32::UI::Shell::{
+        ITaskbarList3, THB_FLAGS, THB_ICON, THB_TOOLTIP, THBF_ENABLED, THUMBBUTTON, TaskbarList,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::HICON;
+
+    let Some(bar) = THUMB_BAR.get() else { return Ok(()) };
+    let buttons: Vec<THUMBBUTTON> = bar
+        .buttons
+        .iter()
+        .map(|(id, tip, icon)| {
+            let mut b = THUMBBUTTON {
+                dwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS,
+                iId: *id,
+                hIcon: HICON(*icon as *mut core::ffi::c_void),
+                dwFlags: THBF_ENABLED,
+                ..Default::default()
+            };
+            for (dst, src) in b.szTip.iter_mut().zip(tip.encode_utf16().take(259)) {
+                *dst = src;
+            }
+            b
+        })
+        .collect();
+    unsafe {
+        let list: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
+        list.HrInit()?;
+        list.ThumbBarAddButtons(hwnd, &buttons)
+    }
+}
+
+unsafe extern "system" fn thumb_subclass(
+    hwnd: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+    _id: usize,
+    _data: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::UI::Shell::{DefSubclassProc, THBN_CLICKED};
+    use windows::Win32::UI::WindowsAndMessaging::WM_COMMAND;
+
+    if let Some(bar) = THUMB_BAR.get() {
+        if msg == bar.button_created {
+            if let Err(e) = add_thumb_buttons(hwnd) {
+                log::warn!("thumbnail buttons: {e}");
+            }
+        } else if msg == WM_COMMAND && ((wparam.0 >> 16) & 0xFFFF) as u32 == THBN_CLICKED {
+            (bar.on_click)((wparam.0 & 0xFFFF) as u32);
+            return windows::Win32::Foundation::LRESULT(0);
+        }
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+// ---- WebView2 health and zoom -------------------------------------------------------------------
+
+/// What went wrong in a webview's browser processes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebviewFailure {
+    /// The page's renderer crashed or hung: reloading the page fixes it.
+    Renderer,
+    /// The shared WebView2 browser process exited: every webview is dead.
+    Browser,
+}
+
+/// Apply a saved zoom, report zoom changes (Ctrl+wheel, Ctrl+plus/minus) and report crashes.
+pub fn watch_webview<Z, F>(webview: &tauri::Webview, zoom: Option<f64>, on_zoom: Z, on_failure: F)
+where
+    Z: Fn(f64) + Send + 'static,
+    F: Fn(WebviewFailure) + Send + 'static,
+{
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
+    };
+    use webview2_com::{ProcessFailedEventHandler, ZoomFactorChangedEventHandler};
+
+    let _ = webview.with_webview(move |platform| unsafe {
+        let controller = platform.controller();
+        if let Some(z) = zoom
+            && let Err(e) = controller.SetZoomFactor(z)
+        {
+            log::warn!("zoom: {e}");
+        }
+        let mut token = 0i64;
+        let zoom_handler = ZoomFactorChangedEventHandler::create(Box::new(move |controller, _| {
+            if let Some(c) = controller {
+                let mut z = 1.0;
+                c.ZoomFactor(&mut z)?;
+                on_zoom(z);
+            }
+            Ok(())
+        }));
+        if let Err(e) = controller.add_ZoomFactorChanged(&zoom_handler, &mut token) {
+            log::warn!("zoom events: {e}");
+        }
+
+        let Ok(core) = controller.CoreWebView2() else { return };
+        let failed_handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            args.ProcessFailedKind(&mut kind)?;
+            log::warn!("webview process failed: kind {}", kind.0);
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+                || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
+            {
+                on_failure(WebviewFailure::Renderer);
+            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                on_failure(WebviewFailure::Browser);
+            }
+            Ok(())
+        }));
+        if let Err(e) = core.add_ProcessFailed(&failed_handler, &mut token) {
+            log::warn!("crash events: {e}");
+        }
+    });
 }
 
 // ---- Taskbar badge ------------------------------------------------------------------------------

@@ -34,6 +34,35 @@ mod fallback {
     pub fn show_toast<F: Fn() + Send + Sync + 'static>(_aumid: &str, title: &str, body: &str, _on_click: F) {
         log::info!("notification: {title}: {body}");
     }
+    pub fn show_toast_with_buttons<F: Fn(Option<String>) + Send + Sync + 'static>(
+        _aumid: &str,
+        title: &str,
+        body: &str,
+        _buttons: &[(&str, &str)],
+        _on_activate: F,
+    ) {
+        log::info!("notification: {title}: {body}");
+    }
+    pub fn set_thumb_buttons<F: Fn(u32) + Send + Sync + 'static>(
+        _window: &tauri::Window,
+        _buttons: &[(u32, &'static str, mamuk_core::glyph::Glyph)],
+        _on_click: F,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum WebviewFailure {
+        Renderer,
+        Browser,
+    }
+    pub fn watch_webview<Z: Fn(f64) + Send + 'static, F: Fn(WebviewFailure) + Send + 'static>(
+        _webview: &tauri::Webview,
+        _zoom: Option<f64>,
+        _on_zoom: Z,
+        _on_failure: F,
+    ) {
+    }
 }
 #[cfg(not(windows))]
 pub use fallback::*;

@@ -1,17 +1,21 @@
 # Mamuk
 
-Gmail, Google Calendar, Google Tasks, Google Keep and Gemini in one lightweight Windows 11 desktop app. It is written in Rust with [Tauri 2](https://v2.tauri.app) on the system WebView2 runtime.
+Gmail, Google Calendar, Google Tasks, Google Keep, Gemini and Google Drive in one lightweight Windows 11 desktop app. It is written in Rust with [Tauri 2](https://v2.tauri.app) on the system WebView2 runtime.
 
-- **Home**: Calendar on top and Tasks below, with a draggable splitter between them
+- **Home**: Calendar and Tasks, stacked or side by side (button in the sidebar), with a draggable splitter between them
 - **Mail**: Gmail
 - **Keep**: Google Keep notes
 - **Gemini**: Google's AI assistant, signed in with the same account
+- **Drive**: Google Drive, with Docs, Sheets and Slides opening in the same tab
 
 Windows integration:
 
 - Mamuk can be the default app for `mailto:` and `webcal:` links and for `.ics` files.
 - Gmail and Calendar alerts appear as Windows notifications.
-- The taskbar button shows an unread badge and has a jump list.
+- The taskbar button shows an unread badge, has a jump list, and has Compose, New event and Gemini buttons under its thumbnail.
+- Downloads end with a toast that opens the file or its folder.
+- A crashed or hung page reloads by itself.
+- Mamuk updates itself from GitHub releases after asking.
 - Mamuk can run in the tray and start with Windows.
 - A global shortcut (default **Alt+Shift+M**, changeable in Settings) brings Mamuk forward from any app and hides it again.
 - The window uses the Mica backdrop.
@@ -46,7 +50,7 @@ cargo test --workspace
 The layout:
 
 ```text
-core/                  platform-independent logic, unit-tested anywhere (links, args, .ics, layout, badge)
+core/                  platform-independent logic, unit-tested anywhere (links, args, .ics, layout, icons, dedupe)
 src-tauri/src/         the app: window and webviews, commands, tray, Windows integration
 src-tauri/inject/      script injected into the Google pages (notifications, unread count, shortcuts)
 src-tauri/capabilities what each webview may call
@@ -61,7 +65,8 @@ On Linux or WSL you can run `cargo test -p mamuk-core`. A cross-platform `cargo 
   - on Linux: formatting, core tests and a JavaScript syntax check
   - on Windows: clippy with warnings treated as errors, all tests and a debug build
 - **`main`** runs `.github/workflows/release.yml`. It runs the same CI, builds the NSIS and MSI installers, uploads them as a workflow artifact, and publishes a GitHub release `v<major>.<minor>.<run number>` marked as latest. To change the major or minor version, edit `version` in the root `Cargo.toml`.
+- **Updates** need the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, the key pair whose public half is in `src-tauri/tauri.conf.json`. With them, the release also carries the installer's `.sig` and a `latest.json`, which installed copies read. Without them, releases still build but cannot update installed copies. Keep a backup of the private key: if it is lost, installed copies can only be updated by installing by hand.
 
 ## Disclaimer
 
-Mamuk is not affiliated with Google. Gmail, Google Calendar, Google Tasks, Google Keep and Gemini are trademarks of Google LLC. Mamuk displays Google's own web apps and does not access your data through any other channel.
+Mamuk is not affiliated with Google. Gmail, Google Calendar, Google Tasks, Google Keep, Google Drive and Gemini are trademarks of Google LLC. Mamuk displays Google's own web apps and does not access your data through any other channel.

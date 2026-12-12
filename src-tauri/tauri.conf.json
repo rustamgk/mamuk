@@ -41,6 +41,18 @@
       "wix": {
         "language": "en-US"
       }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5MENFNTdEMzAxRjc5OTUKUldTVmVSOHdmZVVNU2JPeUkveUsycHByemhDQUVGK1crdFFpU3RIM1lhMnNaUUd6ZWlWdHRqRlYK",
+      "endpoints": [
+        "https://github.com/rustamgk/mamuk/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

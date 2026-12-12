@@ -1,8 +1,9 @@
 //! User settings, stored as JSON in the app's config folder (%APPDATA%\io.github.rustamgk.mamuk).
 
 use mamuk_core::hotkey::DEFAULT_SHORTCUT;
-use mamuk_core::layout::{DEFAULT_SPLIT, Tab, clamp_split};
+use mamuk_core::layout::{DEFAULT_SIDE_SPLIT, DEFAULT_SPLIT, HomeLayout, Tab, clamp_split};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -12,8 +13,16 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Turn web notifications into Windows toasts.
     pub notifications: bool,
-    /// Share of the Home tab's height given to Calendar.
+    /// Home tab: "stacked" (Calendar above Tasks) or "side" (side by side).
+    pub home_layout: String,
+    /// Share of the Home tab's height given to Calendar when stacked.
     pub split: f64,
+    /// Share of the Home tab's width given to Calendar when side by side.
+    pub side_split: f64,
+    /// Zoom factor of each app, by webview label, when not 100 %.
+    pub zoom: BTreeMap<String, f64>,
+    /// Check GitHub releases for a new version and offer it.
+    pub auto_update: bool,
     /// Tab shown at the next start.
     pub last_tab: String,
     /// Global shortcut that shows or hides the window from any app, in the canonical form of
@@ -26,7 +35,11 @@ impl Default for Settings {
         Self {
             close_to_tray: true,
             notifications: true,
+            home_layout: HomeLayout::Stacked.as_str().into(),
             split: DEFAULT_SPLIT,
+            side_split: DEFAULT_SIDE_SPLIT,
+            zoom: BTreeMap::new(),
+            auto_update: true,
             last_tab: Tab::Home.as_str().into(),
             global_shortcut: DEFAULT_SHORTCUT.into(),
         }
@@ -40,7 +53,28 @@ impl Settings {
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         s.split = clamp_split(s.split);
+        s.side_split = clamp_split(s.side_split);
+        s.zoom.retain(|_, z| z.is_finite() && (0.25..=5.0).contains(z));
         s
+    }
+
+    pub fn home_layout(&self) -> HomeLayout {
+        HomeLayout::parse(&self.home_layout).unwrap_or_default()
+    }
+
+    /// Calendar's share for the current Home layout.
+    pub fn home_split(&self) -> f64 {
+        match self.home_layout() {
+            HomeLayout::Stacked => self.split,
+            HomeLayout::SideBySide => self.side_split,
+        }
+    }
+
+    pub fn set_home_split(&mut self, split: f64) {
+        match self.home_layout() {
+            HomeLayout::Stacked => self.split = clamp_split(split),
+            HomeLayout::SideBySide => self.side_split = clamp_split(split),
+        }
     }
 
     pub fn save(&self, path: &Path) {
@@ -84,6 +118,14 @@ mod tests {
         assert!(s.notifications);
         assert_eq!(s.global_shortcut, DEFAULT_SHORTCUT);
         assert_eq!(s.split, mamuk_core::layout::MAX_SPLIT);
+        assert_eq!(s.home_layout(), HomeLayout::Stacked);
+        assert!(s.auto_update);
+
+        let mut side = s.clone();
+        side.home_layout = "side".into();
+        assert_eq!(side.home_split(), DEFAULT_SIDE_SPLIT);
+        side.set_home_split(0.4);
+        assert_eq!((side.side_split, side.split), (0.4, s.split));
 
         s.save(&path);
         assert_eq!(Settings::load(&path), s);

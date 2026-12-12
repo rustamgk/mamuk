@@ -23,12 +23,22 @@ function render(next) {
 
   $(".settings").hidden = state.tab !== "settings";
   $(".splitter").hidden = state.tab !== "home";
-  placeSplitter(state.settings.split);
+  const side = homeLayout() === "side";
+  $(".splitter").classList.toggle("side", side);
+  $(".splitter").setAttribute("aria-orientation", side ? "vertical" : "horizontal");
+  const toggle = $("#homeLayout");
+  toggle.hidden = state.tab !== "home";
+  toggle.classList.toggle("side", side);
+  toggle.title = side ? "Put Tasks below Calendar" : "Put Calendar and Tasks side by side";
+  $("#homeLayoutSelect").value = homeLayout();
+  placeSplitter(homeSplit());
 
   $("#autostart").checked = state.autostart;
   $("#closeToTray").checked = state.settings.closeToTray;
   $("#notifications").checked = state.settings.notifications;
-  $("#version").textContent = state.version;
+  $("#autoUpdate").checked = state.settings.autoUpdate;
+  document.querySelectorAll(".version").forEach((e) => (e.textContent = state.version));
+  renderUpdate();
   if (!recording) $("#shortcut").value = state.settings.globalShortcut;
   const status = $("#defaultStatus");
   if (state.defaultMailApp) {
@@ -36,10 +46,21 @@ function render(next) {
   }
 }
 
-// Same formula as mamuk_core::layout::compute.
+const homeLayout = () => (state.settings.homeLayout === "side" ? "side" : "stacked");
+const homeSplit = () => (homeLayout() === "side" ? state.settings.sideSplit : state.settings.split);
+const clampSplit = (v) => Math.min(0.85, Math.max(0.2, v));
+
+// Same formula as mamuk_core::layout::home.
 function placeSplitter(split) {
-  const top = Math.round((window.innerHeight - SPLITTER) * split);
-  $(".splitter").style.top = `${top}px`;
+  const el = $(".splitter");
+  if (homeLayout() === "side") {
+    const left = Math.round((window.innerWidth - SIDEBAR - SPLITTER) * split);
+    el.style.left = `${SIDEBAR + left}px`;
+    el.style.top = "";
+  } else {
+    el.style.top = `${Math.round((window.innerHeight - SPLITTER) * split)}px`;
+    el.style.left = "";
+  }
 }
 
 async function switchTab(tab) {
@@ -50,12 +71,20 @@ async function switchTab(tab) {
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 $("#reload").addEventListener("click", () => invoke("reload_tab"));
 
+const setHomeLayout = (layout) => invoke("set_home_layout", { layout }).catch((err) => alert(String(err)));
+$("#homeLayout").addEventListener("click", () => setHomeLayout(homeLayout() === "side" ? "stacked" : "side"));
+$("#homeLayoutSelect").addEventListener("change", (e) => setHomeLayout(e.target.value));
+
 // ---- Splitter -------------------------------------------------------------------------------
 const splitter = $(".splitter");
 let dragging = false;
 let pending = null;
 
-const splitAt = (clientY) => clientY / Math.max(1, window.innerHeight - SPLITTER);
+// Calendar's share for a pointer position, in the current orientation.
+const splitAt = (e) =>
+  homeLayout() === "side"
+    ? (e.clientX - SIDEBAR - SPLITTER / 2) / Math.max(1, window.innerWidth - SIDEBAR - SPLITTER)
+    : (e.clientY - SPLITTER / 2) / Math.max(1, window.innerHeight - SPLITTER);
 
 splitter.addEventListener("pointerdown", (e) => {
   dragging = true;
@@ -64,8 +93,8 @@ splitter.addEventListener("pointerdown", (e) => {
 });
 splitter.addEventListener("pointermove", (e) => {
   if (!dragging) return;
-  const split = splitAt(e.clientY - SPLITTER / 2);
-  placeSplitter(Math.min(0.85, Math.max(0.2, split)));
+  const split = clampSplit(splitAt(e));
+  placeSplitter(split);
   // One layout per frame is plenty.
   if (pending === null) {
     pending = requestAnimationFrame(() => {
@@ -78,14 +107,39 @@ const endDrag = (e) => {
   if (!dragging) return;
   dragging = false;
   splitter.classList.remove("dragging");
-  const split = Math.min(0.85, Math.max(0.2, splitAt(e.clientY - SPLITTER / 2)));
-  state.settings.split = split;
+  const split = clampSplit(splitAt(e));
+  if (homeLayout() === "side") state.settings.sideSplit = split;
+  else state.settings.split = split;
   invoke("set_split", { split, persist: true });
 };
 splitter.addEventListener("pointerup", endDrag);
 splitter.addEventListener("pointercancel", endDrag);
-splitter.addEventListener("dblclick", () => invoke("set_split", { split: 0.55, persist: true }).then(refresh));
-window.addEventListener("resize", () => state && placeSplitter(state.settings.split));
+splitter.addEventListener("dblclick", () =>
+  invoke("set_split", { split: homeLayout() === "side" ? 0.68 : 0.55, persist: true }).then(refresh),
+);
+window.addEventListener("resize", () => state && placeSplitter(homeSplit()));
+
+// ---- Updates --------------------------------------------------------------------------------
+function renderUpdate() {
+  const status = $("#updateStatus");
+  const button = $("#updateButton");
+  const v = state.updateVersion;
+  const text = {
+    checking: ["Checking for updates…", "Check now", true],
+    available: [`Mamuk ${v} is available. Installing restarts Mamuk; your sign-in is kept.`, "Restart and update", false],
+    current: ["Mamuk is up to date.", "Check now", false],
+    downloading: [`Downloading Mamuk ${v}…`, "Restart and update", true],
+    error: ["The last update check failed. Check your connection and try again.", "Check now", false],
+  }[state.updateStatus] || ["Updates are checked a few minutes after start.", "Check now", false];
+  [status.textContent, button.textContent, button.disabled] = text;
+  button.dataset.action = state.updateStatus === "available" ? "install" : "check";
+}
+$("#updateButton").addEventListener("click", (e) => {
+  const install = e.currentTarget.dataset.action === "install";
+  invoke(install ? "install_update" : "check_update").catch((err) => {
+    $("#updateStatus").textContent = String(err);
+  });
+});
 
 // ---- Settings -------------------------------------------------------------------------------
 const setting = (id, key) =>
@@ -100,6 +154,7 @@ const setting = (id, key) =>
 setting("#autostart", "autostart");
 setting("#closeToTray", "closeToTray");
 setting("#notifications", "notifications");
+setting("#autoUpdate", "autoUpdate");
 $("#registerDefaults").addEventListener("click", () =>
   invoke("register_default_apps").catch((err) => alert(`Could not register Mamuk: ${err}`)),
 );
@@ -159,7 +214,7 @@ $("#shortcutDefault").addEventListener("click", () => setShortcut("Alt+Shift+M")
 // ---- Keyboard -------------------------------------------------------------------------------
 window.addEventListener("keydown", (e) => {
   if (!e.ctrlKey || e.altKey || e.shiftKey) return;
-  const tab = { "1": "home", "2": "mail", "3": "keep", "4": "gemini" }[e.key];
+  const tab = { "1": "home", "2": "mail", "3": "keep", "4": "gemini", "5": "drive" }[e.key];
   if (tab) {
     e.preventDefault();
     switchTab(tab);

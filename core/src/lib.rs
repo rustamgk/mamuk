@@ -6,13 +6,15 @@
 
 pub mod args;
 pub mod badge;
+pub mod glyph;
 pub mod hotkey;
 pub mod ics;
 pub mod layout;
 pub mod nav;
+pub mod notify;
 pub mod service;
 
 pub use args::{LaunchAction, parse_args};
-pub use layout::{Layout, Rect, Tab};
+pub use layout::{HomeLayout, Layout, Rect, Tab};
 pub use nav::{NavDecision, NavPolicy, NewWindowDecision, decide_new_window};
 pub use service::Service;

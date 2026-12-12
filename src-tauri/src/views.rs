@@ -5,22 +5,25 @@
 //! on the UI thread outside `setup`. Everything that may create one goes through
 //! `tauri::async_runtime::spawn`; the resize handler only moves webviews that already exist.
 
-use crate::platform;
+use crate::platform::{self, WebviewFailure};
 use crate::settings::Settings;
 use mamuk_core::ics::{self, IcsImport};
-use mamuk_core::layout::{self, Tab};
+use mamuk_core::layout::{self, HomeLayout, Tab};
+use mamuk_core::notify::Dedupe;
 use mamuk_core::service::{self, Service};
 use mamuk_core::{LaunchAction, NavDecision, NavPolicy, NewWindowDecision, decide_new_window};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::utils::config::WindowEffectsConfig;
-use tauri::webview::{NewWindowResponse, WebviewBuilder};
+use tauri::webview::{DownloadEvent, NewWindowResponse, WebviewBuilder};
 use tauri::window::{Effect, WindowBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, Window};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_opener::OpenerExt as _;
+
 use url::Url;
 
 pub const MAIN: &str = "main";
@@ -29,6 +32,13 @@ pub const STATE_EVENT: &str = "mamuk:state";
 const GOOGLE_JS: &str = include_str!("../inject/google.js");
 /// Largest .ics file read; real invitations are a few kilobytes.
 const MAX_ICS_BYTES: u64 = 4 * 1024 * 1024;
+/// A page that crashes more often than this is left for the user to reload.
+const MAX_RELOADS: usize = 3;
+const RELOAD_WINDOW: Duration = Duration::from_secs(10 * 60);
+/// The same notification within this time is shown once.
+const DEDUPE_MS: u64 = 2 * 60 * 1000;
+/// Restart after a WebView2 browser crash at most this often, to never loop.
+const RESTART_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 pub struct AppState {
     pub inner: Mutex<Inner>,
@@ -43,12 +53,28 @@ pub struct Inner {
     pub unread: u32,
     /// Webviews currently shown, to send memory hints only when visibility changes.
     shown: HashSet<Service>,
+    /// Version offered by the updater, if any.
+    pub update_version: Option<String>,
+    /// idle, checking, available, current, downloading or error.
+    pub update_status: &'static str,
+    dedupe: Dedupe,
+    /// Recent automatic reloads per app, to stop reloading a page that keeps crashing.
+    reloads: HashMap<Service, Vec<Instant>>,
 }
 
 impl AppState {
     pub fn new(settings_path: PathBuf) -> Self {
         let settings = Settings::load(&settings_path);
-        let inner = Inner { tab: settings.start_tab(), settings, unread: 0, shown: HashSet::new() };
+        let inner = Inner {
+            tab: settings.start_tab(),
+            settings,
+            unread: 0,
+            shown: HashSet::new(),
+            update_version: None,
+            update_status: "idle",
+            dedupe: Dedupe::new(DEDUPE_MS),
+            reloads: HashMap::new(),
+        };
         Self { inner: Mutex::new(inner), settings_path, create_lock: Mutex::new(()) }
     }
 
@@ -69,6 +95,8 @@ pub struct ShellState {
     autostart: bool,
     default_mail_app: bool,
     version: String,
+    update_version: Option<String>,
+    update_status: &'static str,
 }
 
 pub fn shell_state(app: &AppHandle) -> ShellState {
@@ -81,6 +109,8 @@ pub fn shell_state(app: &AppHandle) -> ShellState {
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         default_mail_app: platform::is_default_mail_app(),
         version: app.package_info().version.to_string(),
+        update_version: inner.update_version.clone(),
+        update_status: inner.update_status,
     }
 }
 
@@ -129,6 +159,7 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
     let policy = Mutex::new(NavPolicy::new(service));
     let nav_app = app.clone();
     let popup_app = app.clone();
+    let download_app = app.clone();
     let builder = WebviewBuilder::new(service.label(), WebviewUrl::External(service.home_url()))
         .initialization_script(GOOGLE_JS)
         .zoom_hotkeys_enabled(true)
@@ -157,10 +188,26 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
                 NewWindowResponse::Deny
             }
             NewWindowDecision::Deny => NewWindowResponse::Deny,
+        })
+        .on_download(move |_webview, event| {
+            if let DownloadEvent::Finished { path: Some(path), success: true, .. } = event {
+                download_finished(&download_app, path);
+            }
+            true
         });
     // Created off-screen and hidden; apply_layout places it.
     let webview = window.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(1.0, 1.0))?;
     webview.hide()?;
+
+    let zoom = app.state::<AppState>().inner.lock().unwrap().settings.zoom.get(service.label()).copied();
+    let zoom_app = app.clone();
+    let failure_app = app.clone();
+    platform::watch_webview(
+        &webview,
+        zoom,
+        move |z| save_zoom(&zoom_app, service, z),
+        move |failure| webview_failed(&failure_app, service, failure),
+    );
     Ok(webview)
 }
 
@@ -188,7 +235,13 @@ pub fn apply_layout(app: &AppHandle) {
     }
     let state = app.state::<AppState>();
     let mut inner = state.inner.lock().unwrap();
-    let plan = layout::compute(inner.tab, size.width, size.height, inner.settings.split);
+    let plan = layout::compute(
+        inner.tab,
+        size.width,
+        size.height,
+        inner.settings.home_layout(),
+        inner.settings.home_split(),
+    );
     for (service, rect) in plan.bounds {
         let Some(webview) = app.get_webview(service.label()) else { continue };
         let was_shown = inner.shown.contains(&service);
@@ -324,9 +377,18 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) {
 }
 
 /// A web notification raised by one of the Google pages.
-pub fn web_notification(app: &AppHandle, service: Service, id: String, title: &str, body: &str) {
-    if !app.state::<AppState>().inner.lock().unwrap().settings.notifications {
-        return;
+pub fn web_notification(app: &AppHandle, service: Service, id: String, tag: &str, title: &str, body: &str) {
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.inner.lock().unwrap();
+        if !inner.settings.notifications {
+            return;
+        }
+        let key = Dedupe::key(service.label(), tag, title, body);
+        if !inner.dedupe.admit(&key, now_ms()) {
+            log::info!("duplicate {} notification dropped", service.label());
+            return;
+        }
     }
     let click_app = app.clone();
     platform::show_toast(crate::APP_ID, title, body, move || {
@@ -369,4 +431,112 @@ pub fn reload_tab(app: &AppHandle) {
             let _ = webview.eval("location.reload()");
         }
     }
+}
+
+// ---- Home layout --------------------------------------------------------------------------------
+
+/// Stack Calendar above Tasks, or put them side by side. Not on the UI thread.
+pub fn set_home_layout(app: &AppHandle, home: HomeLayout) {
+    app.state::<AppState>().update_settings(|s| s.home_layout = home.as_str().into());
+    apply_layout(app);
+    emit_state(app);
+}
+
+/// Open the settings page (from a toast). Not on the UI thread.
+pub fn open_settings_later(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        show_main(&app);
+        let _ = switch_tab(&app, Tab::Settings);
+    });
+}
+
+// ---- Zoom, crashes, downloads -------------------------------------------------------------------
+
+fn save_zoom(app: &AppHandle, service: Service, zoom: f64) {
+    app.state::<AppState>().update_settings(|s| {
+        if (zoom - 1.0).abs() < 0.01 {
+            s.zoom.remove(service.label());
+        } else {
+            s.zoom.insert(service.label().into(), (zoom * 100.0).round() / 100.0);
+        }
+    });
+}
+
+/// A crashed or hung page is reloaded, at most `MAX_RELOADS` times in `RELOAD_WINDOW`. If the
+/// shared browser process died, every page is gone and the app restarts.
+fn webview_failed(app: &AppHandle, service: Service, failure: WebviewFailure) {
+    match failure {
+        WebviewFailure::Renderer => {
+            let allowed = {
+                let state = app.state::<AppState>();
+                let mut inner = state.inner.lock().unwrap();
+                let recent = inner.reloads.entry(service).or_default();
+                recent.retain(|t| t.elapsed() < RELOAD_WINDOW);
+                recent.push(Instant::now());
+                recent.len() <= MAX_RELOADS
+            };
+            if allowed {
+                log::warn!("{} page crashed or hung; reloading", service.label());
+                if let Some(webview) = app.get_webview(service.label()) {
+                    let _ = webview.reload();
+                }
+            } else {
+                log::warn!("{} keeps crashing; not reloading again", service.label());
+                notify(app, "A page keeps crashing", "Press F5 in Mamuk to load it again.");
+            }
+        }
+        WebviewFailure::Browser => {
+            let stamp = app.path().app_local_data_dir().map(|d| d.join("restart.stamp"));
+            let recently = stamp
+                .as_ref()
+                .ok()
+                .and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age < RESTART_INTERVAL);
+            if recently {
+                log::error!("WebView2 stopped again; not restarting automatically");
+                let click_app = app.clone();
+                platform::show_toast(
+                    crate::APP_ID,
+                    "Mamuk stopped working",
+                    "Click to restart it.",
+                    move || click_app.restart(),
+                );
+            } else {
+                log::error!("WebView2 stopped; restarting Mamuk");
+                if let Ok(p) = stamp {
+                    let _ = std::fs::write(p, b"");
+                }
+                app.restart();
+            }
+        }
+    }
+}
+
+/// A toast with Open and Show in folder when an attachment or file has downloaded.
+fn download_finished(app: &AppHandle, path: PathBuf) {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let click_app = app.clone();
+    platform::show_toast_with_buttons(
+        crate::APP_ID,
+        "Download complete",
+        &name,
+        &[("Open", "open"), ("Show in folder", "folder")],
+        move |action| {
+            let opener = click_app.opener();
+            let result = match action.as_deref() {
+                Some("folder") => opener.reveal_item_in_dir(&path),
+                _ => opener.open_path(path.to_string_lossy(), None::<&str>),
+            };
+            if let Err(e) = result {
+                log::warn!("open download: {e}");
+            }
+        },
+    );
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
 }

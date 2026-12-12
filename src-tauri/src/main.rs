@@ -6,8 +6,12 @@ mod platform;
 mod settings;
 mod shortcut;
 mod tray;
+mod updater;
 mod views;
 
+use mamuk_core::glyph::Glyph;
+use mamuk_core::layout::Tab;
+use mamuk_core::service::{Service, compose_url, new_event_url};
 use mamuk_core::{LaunchAction, parse_args};
 use tauri::{Manager, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
@@ -55,6 +59,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_opener::init())
         .plugin(shortcut::plugin())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::web_notification,
             commands::unread_changed,
@@ -65,6 +70,9 @@ fn main() {
             commands::reload_tab,
             commands::register_default_apps,
             commands::open_default_apps_settings,
+            commands::set_home_layout,
+            commands::check_update,
+            commands::install_update,
         ])
         .setup(move |app| {
             log::info!("Mamuk {} starting, args {:?}", app.package_info().version, args);
@@ -75,9 +83,11 @@ fn main() {
             app.manage(AppState::new(config_dir.join("settings.json")));
 
             register_with_windows(&handle);
-            views::build_main_window(&handle)?;
+            let window = views::build_main_window(&handle)?;
+            set_thumb_buttons(&handle, &window);
             tray::create(&handle)?;
             shortcut::register_saved(&handle);
+            updater::start(&handle);
             log::info!("window and tray ready");
 
             let minimized = first_actions.contains(&LaunchAction::StartMinimized);
@@ -135,5 +145,26 @@ fn register_with_windows(app: &tauri::AppHandle) {
         && let Err(e) = platform::register_handlers(&exe)
     {
         log::warn!("could not register handlers: {e}");
+    }
+}
+
+/// Compose, New event and Gemini under the taskbar thumbnail.
+fn set_thumb_buttons(app: &tauri::AppHandle, window: &tauri::Window) {
+    const BUTTONS: [(u32, &str, Glyph); 3] = [
+        (1, "Compose email", Glyph::Compose),
+        (2, "New calendar event", Glyph::NewEvent),
+        (3, "Ask Gemini", Glyph::Gemini),
+    ];
+    let click_app = app.clone();
+    let result = platform::set_thumb_buttons(window, &BUTTONS, move |id| {
+        let action = match id {
+            1 => LaunchAction::Navigate(Service::Gmail, compose_url()),
+            2 => LaunchAction::Navigate(Service::Calendar, new_event_url()),
+            _ => LaunchAction::Open(Tab::Gemini),
+        };
+        views::handle_actions(&click_app, vec![action], true);
+    });
+    if let Err(e) = result {
+        log::warn!("thumbnail buttons: {e}");
     }
 }

@@ -21,7 +21,14 @@
     <button class="tab" data-tab="gemini" title="Gemini (Ctrl+4)" aria-label="Gemini">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.7 4.6 3.4 7.3 8 8-4.6.7-7.3 3.4-8 8-.7-4.6-3.4-7.3-8-8 4.6-.7 7.3-3.4 8-8z"/></svg>
     </button>
+    <button class="tab" data-tab="drive" title="Drive and Docs (Ctrl+5)" aria-label="Drive and Docs">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l6 10.5-3 5.5H6l-3-5.5L9 4zM9 4l6 10.5M15 4 9 14.5M3 14.5h18"/></svg>
+    </button>
     <div class="spacer"></div>
+    <button class="action" id="homeLayout" title="Put Calendar and Tasks side by side" aria-label="Switch Calendar and Tasks layout" hidden>
+      <svg class="icon-side" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14 4.5v15"/></svg>
+      <svg class="icon-stacked" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 13h17"/></svg>
+    </button>
     <button class="action" id="reload" title="Reload (F5)" aria-label="Reload">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5"/></svg>
     </button>
@@ -39,7 +46,15 @@
       <h2>General</h2>
       <label class="row"><span><strong>Start with Windows</strong><small>Opens minimised in the notification area, so mail and reminders arrive from the start.</small></span><input type="checkbox" id="autostart"></label>
       <label class="row"><span><strong>Keep running when closed</strong><small>Closing the window hides it to the notification area.</small></span><input type="checkbox" id="closeToTray"></label>
+      <label class="row"><span><strong>Calendar and Tasks</strong><small>Calendar above Tasks, or side by side. The button above Reload in the sidebar switches too; drag the gap between them to resize.</small></span>
+        <select id="homeLayoutSelect"><option value="stacked">Calendar above Tasks</option><option value="side">Side by side</option></select></label>
       <label class="row"><span><strong>Windows notifications</strong><small>Shows Gmail and Calendar alerts as Windows notifications. Turn on “Desktop notifications” in Gmail and Calendar settings too.</small></span><input type="checkbox" id="notifications"></label>
+    </section>
+
+    <section>
+      <h2>Updates</h2>
+      <label class="row"><span><strong>Check for updates automatically</strong><small>Mamuk looks for a new version every few hours and asks before installing it.</small></span><input type="checkbox" id="autoUpdate"></label>
+      <div class="row"><span><strong>Mamuk <span class="version"></span></strong><small id="updateStatus">Up to date as far as Mamuk knows.</small></span><button id="updateButton">Check now</button></div>
     </section>
 
     <section>
@@ -51,10 +66,10 @@
       <h2>Keyboard</h2>
       <div class="row"><span><strong>Show Mamuk from any app</strong><small id="shortcutHint">Click the box and press a key combination with Ctrl, Alt or Win. Press it anywhere to bring Mamuk forward, and again to hide it. Avoid Ctrl+Alt: on many keyboard layouts it is AltGr and types characters.</small></span>
         <span class="shortcut"><input id="shortcut" readonly spellcheck="false" placeholder="Off" aria-label="Global shortcut" aria-describedby="shortcutHint"><button id="shortcutOff">Turn off</button><button id="shortcutDefault">Default</button></span></div>
-      <p class="keys"><kbd>Ctrl</kbd>+<kbd>1</kbd> Calendar and Tasks · <kbd>Ctrl</kbd>+<kbd>2</kbd> Mail · <kbd>Ctrl</kbd>+<kbd>3</kbd> Keep · <kbd>Ctrl</kbd>+<kbd>4</kbd> Gemini · <kbd>F5</kbd> Reload</p>
+      <p class="keys"><kbd>Ctrl</kbd>+<kbd>1</kbd> Calendar and Tasks · <kbd>Ctrl</kbd>+<kbd>2</kbd> Mail · <kbd>Ctrl</kbd>+<kbd>3</kbd> Keep · <kbd>Ctrl</kbd>+<kbd>4</kbd> Gemini · <kbd>Ctrl</kbd>+<kbd>5</kbd> Drive · <kbd>F5</kbd> Reload · <kbd>Ctrl</kbd>+<kbd>F</kbd> Find · <kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>−</kbd> Zoom (kept per app) · <kbd>Alt</kbd>+<kbd>←</kbd> Back</p>
     </section>
 
-    <p class="about">Mamuk <span id="version"></span> · Google, Gmail, Google Calendar, Google Tasks, Google Keep and Gemini are trademarks of Google LLC. Mamuk is not affiliated with Google.</p>
+    <p class="about">Mamuk <span class="version"></span> · Google, Gmail, Google Calendar, Google Tasks, Google Keep, Google Drive and Gemini are trademarks of Google LLC. Mamuk is not affiliated with Google.</p>
   </main>
 
   <script src="app.js"></script>

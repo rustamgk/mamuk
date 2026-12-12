@@ -43,6 +43,7 @@ fn parse_one(arg: &str) -> Option<LaunchAction> {
         "--mail" => LaunchAction::Open(Tab::Mail),
         "--keep" | "--notes" => LaunchAction::Open(Tab::Keep),
         "--gemini" => LaunchAction::Open(Tab::Gemini),
+        "--drive" | "--docs" => LaunchAction::Open(Tab::Drive),
         "--settings" => LaunchAction::Open(Tab::Settings),
         _ if lower.starts_with("mailto:") => LaunchAction::Navigate(Service::Gmail, mailto_to_gmail(arg)),
         _ if lower.starts_with("webcal://") || lower.starts_with("webcals://") => {

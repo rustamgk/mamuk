@@ -4,7 +4,7 @@
 use crate::platform;
 use crate::views::{self, AppState, ShellState};
 use mamuk_core::Service;
-use mamuk_core::layout::{Tab, clamp_split};
+use mamuk_core::layout::{HomeLayout, Tab};
 use tauri::{AppHandle, Manager, Webview};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_opener::OpenerExt as _;
@@ -14,11 +14,19 @@ type CmdResult<T = ()> = Result<T, String>;
 // ---- From the Google pages ----------------------------------------------------------------------
 
 #[tauri::command]
-pub fn web_notification(app: AppHandle, webview: Webview, id: String, title: String, body: String) {
+pub fn web_notification(
+    app: AppHandle,
+    webview: Webview,
+    id: String,
+    title: String,
+    body: String,
+    tag: Option<String>,
+) {
     if let Some(service) = Service::from_label(webview.label()) {
         let title: String = title.chars().take(200).collect();
         let body: String = body.chars().take(500).collect();
-        views::web_notification(&app, service, id, &title, &body);
+        let tag: String = tag.unwrap_or_default().chars().take(200).collect();
+        views::web_notification(&app, service, id, &tag, &title, &body);
     }
 }
 
@@ -49,7 +57,7 @@ pub fn set_split(app: AppHandle, split: f64, persist: bool) {
     let state = app.state::<AppState>();
     {
         let mut inner = state.inner.lock().unwrap();
-        inner.settings.split = clamp_split(split);
+        inner.settings.set_home_split(split);
         if persist {
             inner.settings.save(&state.settings_path);
         }
@@ -65,8 +73,12 @@ pub async fn update_settings(
     notifications: Option<bool>,
     autostart: Option<bool>,
     global_shortcut: Option<String>,
+    auto_update: Option<bool>,
 ) -> CmdResult<ShellState> {
     app.state::<AppState>().update_settings(|s| {
+        if let Some(v) = auto_update {
+            s.auto_update = v;
+        }
         if let Some(v) = close_to_tray {
             s.close_to_tray = v;
         }
@@ -102,4 +114,23 @@ pub fn register_default_apps(app: AppHandle) -> CmdResult {
 #[tauri::command]
 pub fn open_default_apps_settings(app: AppHandle) -> CmdResult {
     app.opener().open_url(platform::DEFAULT_APPS_URI, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Stack Calendar above Tasks ("stacked") or put them side by side ("side").
+#[tauri::command]
+pub async fn set_home_layout(app: AppHandle, layout: String) -> CmdResult {
+    let home = HomeLayout::parse(&layout).ok_or_else(|| format!("unknown layout {layout}"))?;
+    views::set_home_layout(&app, home);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> CmdResult<Option<String>> {
+    crate::updater::check(&app, true).await
+}
+
+/// Installs the update and restarts; returns only if it fails.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> CmdResult {
+    crate::updater::install(&app).await
 }

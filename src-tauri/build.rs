@@ -12,6 +12,9 @@ fn main() {
             "reload_tab",
             "register_default_apps",
             "open_default_apps_settings",
+            "set_home_layout",
+            "check_update",
+            "install_update",
         ]),
     ))
     .expect("failed to run tauri-build");

@@ -52,6 +52,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
   display: grid; place-items: center;
 }
 .splitter::after { content: ""; width: 48px; height: 3px; border-radius: 2px; background: var(--line); }
+.splitter.side { top: 0; bottom: 0; height: auto; width: var(--splitter); right: auto; cursor: col-resize; }
+.splitter.side::after { width: 3px; height: 48px; }
+#homeLayout .icon-stacked, #homeLayout.side .icon-side { display: none; }
+#homeLayout.side .icon-stacked { display: block; }
+.row select { flex: none; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.row button:disabled { opacity: .6; cursor: default; }
 .splitter:hover::after, .splitter.dragging::after { background: var(--accent); }
 
 .settings {

@@ -9,11 +9,13 @@ pub enum Service {
     Tasks,
     Keep,
     Gemini,
+    /// Google Drive, and the Docs, Sheets and Slides editors it opens.
+    Drive,
 }
 
 impl Service {
-    pub const ALL: [Service; 5] =
-        [Service::Gmail, Service::Calendar, Service::Tasks, Service::Keep, Service::Gemini];
+    pub const ALL: [Service; 6] =
+        [Service::Gmail, Service::Calendar, Service::Tasks, Service::Keep, Service::Gemini, Service::Drive];
 
     /// Webview label, also used in the Tauri capability files.
     pub fn label(self) -> &'static str {
@@ -23,6 +25,7 @@ impl Service {
             Service::Tasks => "tasks",
             Service::Keep => "keep",
             Service::Gemini => "gemini",
+            Service::Drive => "drive",
         }
     }
 
@@ -39,7 +42,14 @@ impl Service {
             Service::Tasks => "tasks.google.com",
             Service::Keep => "keep.google.com",
             Service::Gemini => "gemini.google.com",
+            Service::Drive => "drive.google.com",
         }
+    }
+
+    /// Whether pages on `host` belong to this service. Drive also owns the editors on
+    /// docs.google.com, so a document opened from Drive stays in the Drive tab.
+    pub fn owns_host(self, host: &str) -> bool {
+        host == self.host() || (self == Service::Drive && host == "docs.google.com")
     }
 
     pub fn home_url(self) -> Url {
@@ -49,12 +59,13 @@ impl Service {
             Service::Tasks => "https://tasks.google.com/tasks/",
             Service::Keep => "https://keep.google.com/u/0/",
             Service::Gemini => "https://gemini.google.com/app",
+            Service::Drive => "https://drive.google.com/drive/my-drive",
         };
         Url::parse(s).expect("static URL")
     }
 
     pub fn for_host(host: &str) -> Option<Service> {
-        Service::ALL.into_iter().find(|s| s.host() == host)
+        Service::ALL.into_iter().find(|s| s.owns_host(host))
     }
 }
 
@@ -85,5 +96,6 @@ mod tests {
             assert_eq!(s.home_url().host_str(), Some(s.host()));
         }
         assert_eq!(Service::from_label("shell"), None);
+        assert_eq!(Service::for_host("docs.google.com"), Some(Service::Drive));
     }
 }
