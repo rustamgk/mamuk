@@ -39,7 +39,6 @@ main window (Mica backdrop)
 - The positions come from `mamuk_core::layout::compute`, a pure function that is unit-tested. The Home tab is either stacked (Calendar above Tasks) or side by side; each orientation keeps its own splitter position. Rust applies them when the window is resized, so no JavaScript round-trip is involved.
 - Switching tabs shows and hides webviews; nothing reloads. A hidden webview is set to `IsVisible = false`, so Chromium throttles its rendering and timers, and to `MemoryUsageTargetLevel = Low`, so WebView2 trims its memory. Its scripts keep running, so Gmail still raises notifications.
 - An app other than Gmail and Calendar that stays hidden for 5 minutes is suspended with `TrySuspend`: its scripts stop and WebView2 releases most of its memory. Showing it resumes it where it was. Gmail and Calendar are never suspended, because they raise the notifications.
-- Every webview gets the same WebView2 arguments (they share one browser process): wry's defaults plus `--disk-cache-size=104857600`, which keeps the HTTP cache at 100 MB. Sign-in data, offline mail and other site storage are not part of that cache.
 - Tasks, Keep, Gemini and Drive are created only when first opened. Gmail and Calendar start immediately because their notifications should work from the first minute.
 - The shell page has no framework: about 10 KB of HTML, CSS and JavaScript.
 - Release builds use LTO, `opt-level = "s"`, `panic = "abort"` and stripped symbols.

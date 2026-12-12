@@ -41,10 +41,6 @@ const DEDUPE_MS: u64 = 2 * 60 * 1000;
 const RESTART_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// An app hidden this long is suspended (Gmail and Calendar never are: they raise notifications).
 const SUSPEND_AFTER: Duration = Duration::from_secs(5 * 60);
-/// WebView2 arguments, the same for every webview (they share one browser process). The first
-/// part is wry's default, which a custom value replaces; the second caps the HTTP cache at 100 MB.
-const BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disk-cache-size=104857600";
 
 pub struct AppState {
     pub inner: Mutex<Inner>,
@@ -145,10 +141,7 @@ pub fn build_main_window(app: &AppHandle) -> tauri::Result<Window> {
 
     let size = logical_size(&window)?;
     window.add_child(
-        WebviewBuilder::new(SHELL, WebviewUrl::App("index.html".into()))
-            .transparent(true)
-            .auto_resize()
-            .additional_browser_args(BROWSER_ARGS),
+        WebviewBuilder::new(SHELL, WebviewUrl::App("index.html".into())).transparent(true).auto_resize(),
         LogicalPosition::new(0.0, 0.0),
         size,
     )?;
@@ -182,7 +175,6 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
     let download_app = app.clone();
     let builder = WebviewBuilder::new(service.label(), WebviewUrl::External(service.home_url()))
         .initialization_script(GOOGLE_JS)
-        .additional_browser_args(BROWSER_ARGS)
         .zoom_hotkeys_enabled(true)
         // Tauri's own file-drop handler replaces WebView2's and swallows HTML5 drops, which
         // would stop attachments dragged into Gmail compose or images into Keep.
