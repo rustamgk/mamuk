@@ -65,7 +65,27 @@ On Linux or WSL you can run `cargo test -p mamuk-core`. A cross-platform `cargo 
   - on Linux: formatting, core tests and a JavaScript syntax check
   - on Windows: clippy with warnings treated as errors, all tests and a debug build
 - **`main`** runs `.github/workflows/release.yml`. It runs the same CI, builds the NSIS and MSI installers, uploads them as a workflow artifact, and publishes a GitHub release `v<major>.<minor>.<run number>` marked as latest. To change the major or minor version, edit `version` in the root `Cargo.toml`.
+- **Code signing** (removes "Unknown publisher") goes through SignPath Foundation; see the code signing policy below. The release signs `mamuk.exe` before packing it, then the installers, when the repository variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG` and the secret `SIGNPATH_API_TOKEN` are set. Without them, releases are built unsigned. The artifact configurations SignPath uses are in [.signpath/](.signpath).
 - **Updates** need the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, the key pair whose public half is in `src-tauri/tauri.conf.json`. With them, the release also carries the installer's `.sig` and a `latest.json`, which installed copies read. Without them, releases still build but cannot update installed copies. Keep a backup of the private key: if it is lost, installed copies can only be updated by installing by hand.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Windows release binaries (`mamuk.exe`, the setup `.exe` and the `.msi`) are built by GitHub Actions on GitHub-hosted runners from this repository's `main` branch, and every signing request is approved by hand.
+
+Team roles:
+
+- Committers and reviewers: [Rustam Galimyanov](https://github.com/rustamgk)
+- Approvers: [Rustam Galimyanov](https://github.com/rustamgk)
+
+Changes proposed by anyone else are reviewed by a team member before they are merged.
+
+## Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+Mamuk shows the Google web apps you choose to sign in to; what you do there is between you and Google, under Google's privacy policy. The only other connection Mamuk makes is to check GitHub for a newer release, which you can turn off in **Settings → Updates**. Mamuk has no telemetry and no servers of its own.
 
 ## Disclaimer
 

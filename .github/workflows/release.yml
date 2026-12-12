@@ -13,6 +13,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -56,23 +57,92 @@ jobs:
           base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*"/\1/p' Cargo.toml | head -1)
           echo "version=${base}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-      - name: Build
-        # The updater files (.sig and latest.json) need the signing key in the repository secrets
-        # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Without them the
-        # installers are still built, just without automatic updates.
+      # Windows code signing through SignPath Foundation (see "Code signing policy" in README.md).
+      # It runs when the repository variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and
+      # SIGNPATH_SIGNING_POLICY_SLUG are set, with the API token in the secret SIGNPATH_API_TOKEN.
+      # Each request waits for a manual approval in SignPath. Without the variables the binaries
+      # are left unsigned and Windows shows "Unknown publisher".
+      - name: Build app
+        run: |
+          npx tauri build --no-bundle --config \
+            "{\"version\":\"${{ steps.version.outputs.version }}\",\"bundle\":{\"createUpdaterArtifacts\":false}}"
+
+      - name: Stage app for signing
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        id: unsigned-app
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-app
+          path: target/release/mamuk.exe
+          if-no-files-found: error
+
+      - name: Sign app
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: app-exe
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: target/signed/app
+
+      - name: Use signed app
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: cp -f target/signed/app/mamuk.exe target/release/mamuk.exe
+
+      - name: Build installers
+        run: |
+          npx tauri bundle --config \
+            "{\"version\":\"${{ steps.version.outputs.version }}\",\"bundle\":{\"createUpdaterArtifacts\":false}}"
+          mkdir -p target/unsigned
+          cp target/release/bundle/nsis/*-setup.exe target/release/bundle/msi/*.msi target/unsigned/
+
+      - name: Stage installers for signing
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        id: unsigned-installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installers
+          path: target/unsigned/
+          if-no-files-found: error
+
+      - name: Sign installers
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.unsigned-installers.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: target/signed/installers
+
+      - name: Use signed installers
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          cp -f target/signed/installers/*-setup.exe target/release/bundle/nsis/
+          cp -f target/signed/installers/*.msi target/release/bundle/msi/
+
+      - name: Updater signature
+        # Signs the final installer for the in-app updater, after any Authenticode signing changed
+        # it. Needs the repository secrets TAURI_SIGNING_PRIVATE_KEY and
+        # TAURI_SIGNING_PRIVATE_KEY_PASSWORD; without them releases carry no update files.
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          v=${{ steps.version.outputs.version }}
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            npx tauri build --config "{\"version\":\"$v\"}"
-          else
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "::warning::No updater signing key in the secrets: building without update files."
-            npx tauri build --config "{\"version\":\"$v\",\"bundle\":{\"createUpdaterArtifacts\":false}}"
+            exit 0
           fi
-        # To sign the installers (removes the SmartScreen warning), add a certificate and set
-        # bundle.windows.certificateThumbprint or signCommand; see https://v2.tauri.app/distribute/sign/windows/
+          npx tauri signer sign target/release/bundle/nsis/*-setup.exe
 
       - name: Updater manifest
         run: |
