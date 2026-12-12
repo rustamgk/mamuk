@@ -1,0 +1,5 @@
+/target
+/node_modules
+.lh/
+*.log
+src-tauri/gen/schemas

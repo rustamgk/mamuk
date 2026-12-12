@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["core", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/rustamgk/mamuk"
+
+[profile.release]
+# Small, fast binary: this is a shell around WebView2, most of the work happens in the browser runtime.
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

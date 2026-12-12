@@ -1,0 +1,25 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "google",
+  "description": "The Google web apps. They may only raise notifications, report the unread count and switch tabs (Ctrl+1/2/3); nothing else of the app is reachable from them.",
+  "local": false,
+  "webviews": [
+    "gmail",
+    "calendar",
+    "tasks",
+    "keep"
+  ],
+  "remote": {
+    "urls": [
+      "https://mail.google.com/*",
+      "https://calendar.google.com/*",
+      "https://tasks.google.com/*",
+      "https://keep.google.com/*"
+    ]
+  },
+  "permissions": [
+    "allow-web-notification",
+    "allow-unread-changed",
+    "allow-switch-tab"
+  ]
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-unread-changed"
+description = "Enables the unread_changed command without any pre-configured scope."
+commands.allow = ["unread_changed"]
+
+[[permission]]
+identifier = "deny-unread-changed"
+description = "Denies the unread_changed command without any pre-configured scope."
+commands.deny = ["unread_changed"]
