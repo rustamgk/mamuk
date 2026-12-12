@@ -1,0 +1,10 @@
+[package]
+name = "mamuk-core"
+description = "Platform-independent logic of Mamuk: link routing, launch arguments, iCalendar import, layout, badge rendering"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+percent-encoding = "2.3"
+url = "2.5"

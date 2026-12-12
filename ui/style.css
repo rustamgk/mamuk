@@ -1,0 +1,78 @@
+:root {
+  color-scheme: light dark;
+  --sidebar: 64px;
+  --splitter: 8px;
+  --fg: #1f1f1f;
+  --muted: #5f6368;
+  --hover: rgb(0 0 0 / 6%);
+  --active: rgb(11 87 208 / 14%);
+  --accent: #0b57d0;
+  --card: rgb(255 255 255 / 72%);
+  --line: rgb(0 0 0 / 10%);
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e3e3e3;
+    --muted: #a8abb0;
+    --hover: rgb(255 255 255 / 8%);
+    --active: rgb(168 199 250 / 18%);
+    --accent: #a8c7fa;
+    --card: rgb(32 33 36 / 72%);
+    --line: rgb(255 255 255 / 12%);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--fg); user-select: none; }
+
+.sidebar {
+  position: fixed; inset: 0 auto 0 0; width: var(--sidebar);
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0;
+}
+.sidebar .spacer { flex: 1; }
+.sidebar button {
+  position: relative; width: 44px; height: 40px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+  transition: background .12s;
+}
+.sidebar button:hover { background: var(--hover); }
+.sidebar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sidebar button.active { background: var(--active); color: var(--accent); }
+.sidebar button.active::before {
+  content: ""; position: absolute; left: -10px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--accent);
+}
+.sidebar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.badge {
+  position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: #d93025; color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
+}
+
+.splitter {
+  position: fixed; left: var(--sidebar); right: 0; height: var(--splitter); cursor: row-resize;
+  display: grid; place-items: center;
+}
+.splitter::after { content: ""; width: 48px; height: 3px; border-radius: 2px; background: var(--line); }
+.splitter:hover::after, .splitter.dragging::after { background: var(--accent); }
+
+.settings {
+  position: fixed; inset: 0 0 0 var(--sidebar); overflow: auto; padding: 28px 40px 40px; user-select: text;
+}
+.settings h1 { font: 600 28px/1.2 "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 0 0 20px; }
+.settings h2 { font-size: 14px; font-weight: 600; margin: 24px 0 8px; }
+.settings section { max-width: 820px; }
+.row {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; margin-bottom: 4px;
+}
+.row small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.row input[type=checkbox] { width: 40px; height: 20px; accent-color: var(--accent); flex: none; }
+.row button {
+  flex: none; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 6px; padding: 6px 14px; cursor: pointer; font: inherit;
+}
+.row button:hover { background: var(--hover); }
+.keys { color: var(--muted); }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 12px "Segoe UI", sans-serif; }
+code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+.about { color: var(--muted); font-size: 12px; margin-top: 32px; max-width: 820px; }
+.ok { color: #188038; }
+@media (prefers-color-scheme: dark) { .ok { color: #81c995; } }
