@@ -109,9 +109,10 @@ pub fn set_jump_list(aumid: &str, exe: &Path) -> Result<(), String> {
     use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
     use windows::Win32::UI::Shell::{
-        DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, ShellLink,
+        DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, SHStrDupW,
+        ShellLink,
     };
-    use windows::core::{HSTRING, Interface, PWSTR};
+    use windows::core::{HSTRING, Interface};
 
     const TASKS: [(&str, &str); 5] = [
         ("Compose email", "--compose"),
@@ -140,12 +141,12 @@ pub fn set_jump_list(aumid: &str, exe: &Path) -> Result<(), String> {
                 link.SetIconLocation(&exe, 0)?;
                 link.SetDescription(&HSTRING::from(title))?;
 
-                // The task's label is the link's PKEY_Title, a VT_LPWSTR. SetValue copies it,
-                // so the buffer only has to outlive the call.
-                let mut wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+                // The task's label is the link's PKEY_Title, a VT_LPWSTR. PROPVARIANT's Drop
+                // calls PropVariantClear, which frees the string with CoTaskMemFree, so the
+                // string must come from the COM allocator (SHStrDupW), never from a Rust Vec.
                 let mut value = PROPVARIANT::default();
                 (*value.Anonymous.Anonymous).vt = VT_LPWSTR;
-                (*value.Anonymous.Anonymous).Anonymous.pwszVal = PWSTR(wide.as_mut_ptr());
+                (*value.Anonymous.Anonymous).Anonymous.pwszVal = SHStrDupW(&HSTRING::from(title))?;
                 let store: IPropertyStore = link.cast()?;
                 store.SetValue(&PKEY_Title as *const PROPERTYKEY, &value)?;
                 store.Commit()?;
