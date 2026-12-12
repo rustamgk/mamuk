@@ -384,6 +384,29 @@ pub fn set_unread_overlay(window: &tauri::Window, count: u32) {
 
 /// Ask WebView2 to trim the memory of a hidden webview (it keeps running, so Gmail still
 /// notifies) and to go back to normal when it is shown again.
+/// Suspend a hidden webview's page; `done` gets whether WebView2 did it. Showing the webview
+/// resumes it.
+pub fn suspend_webview<F: FnOnce(bool) + Send + 'static>(webview: &tauri::Webview, done: F) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+    use webview2_com::TrySuspendCompletedHandler;
+    use windows::core::Interface;
+    let result = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_3>()) else {
+            return done(false);
+        };
+        let handler = TrySuspendCompletedHandler::create(Box::new(move |result, suspended| {
+            done(result.is_ok() && suspended);
+            Ok(())
+        }));
+        if let Err(e) = core.TrySuspend(&handler) {
+            log::warn!("suspend: {e}");
+        }
+    });
+    if let Err(e) = result {
+        log::warn!("suspend: {e}");
+    }
+}
+
 pub fn set_memory_low(webview: &tauri::Webview, low: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,

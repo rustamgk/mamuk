@@ -88,6 +88,7 @@ fn main() {
             tray::create(&handle)?;
             shortcut::register_saved(&handle);
             updater::start(&handle);
+            views::start_suspender(&handle);
             log::info!("window and tray ready");
 
             // Started with Windows: minimised on the taskbar, or hidden in the tray.

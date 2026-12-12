@@ -39,6 +39,12 @@ const RELOAD_WINDOW: Duration = Duration::from_secs(10 * 60);
 const DEDUPE_MS: u64 = 2 * 60 * 1000;
 /// Restart after a WebView2 browser crash at most this often, to never loop.
 const RESTART_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// An app hidden this long is suspended (Gmail and Calendar never are: they raise notifications).
+const SUSPEND_AFTER: Duration = Duration::from_secs(5 * 60);
+/// WebView2 arguments, the same for every webview (they share one browser process). The first
+/// part is wry's default, which a custom value replaces; the second caps the HTTP cache at 100 MB.
+const BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disk-cache-size=104857600";
 
 pub struct AppState {
     pub inner: Mutex<Inner>,
@@ -53,6 +59,9 @@ pub struct Inner {
     pub unread: u32,
     /// Webviews currently shown, to send memory hints only when visibility changes.
     shown: HashSet<Service>,
+    /// When each hidden app was hidden, for suspending it.
+    hidden_since: HashMap<Service, Instant>,
+    suspended: HashSet<Service>,
     /// Version offered by the updater, if any.
     pub update_version: Option<String>,
     /// idle, checking, available, current, downloading or error.
@@ -70,6 +79,8 @@ impl AppState {
             settings,
             unread: 0,
             shown: HashSet::new(),
+            hidden_since: HashMap::new(),
+            suspended: HashSet::new(),
             update_version: None,
             update_status: "idle",
             dedupe: Dedupe::new(DEDUPE_MS),
@@ -134,7 +145,10 @@ pub fn build_main_window(app: &AppHandle) -> tauri::Result<Window> {
 
     let size = logical_size(&window)?;
     window.add_child(
-        WebviewBuilder::new(SHELL, WebviewUrl::App("index.html".into())).transparent(true).auto_resize(),
+        WebviewBuilder::new(SHELL, WebviewUrl::App("index.html".into()))
+            .transparent(true)
+            .auto_resize()
+            .additional_browser_args(BROWSER_ARGS),
         LogicalPosition::new(0.0, 0.0),
         size,
     )?;
@@ -168,6 +182,7 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
     let download_app = app.clone();
     let builder = WebviewBuilder::new(service.label(), WebviewUrl::External(service.home_url()))
         .initialization_script(GOOGLE_JS)
+        .additional_browser_args(BROWSER_ARGS)
         .zoom_hotkeys_enabled(true)
         // Tauri's own file-drop handler replaces WebView2's and swallows HTML5 drops, which
         // would stop attachments dragged into Gmail compose or images into Keep.
@@ -250,15 +265,21 @@ pub fn apply_layout(app: &AppHandle) {
                 let _ = webview.set_position(LogicalPosition::new(r.x, r.y));
                 let _ = webview.set_size(LogicalSize::new(r.width, r.height));
                 if !was_shown {
+                    // Showing also resumes a suspended page.
                     let _ = webview.show();
                     platform::set_memory_low(&webview, false);
                     inner.shown.insert(service);
+                    inner.hidden_since.remove(&service);
+                    if inner.suspended.remove(&service) {
+                        log::info!("{} resumed", service.label());
+                    }
                 }
             }
             None if was_shown => {
                 let _ = webview.hide();
                 platform::set_memory_low(&webview, true);
                 inner.shown.remove(&service);
+                inner.hidden_since.insert(service, Instant::now());
             }
             None => {}
         }
@@ -281,9 +302,13 @@ pub fn switch_tab(app: &AppHandle, tab: Tab) -> tauri::Result<()> {
         }
     }
     apply_layout(app);
+    // WebView2 refuses focus while the window is hidden or minimised (it logs an error).
+    let window_up = app
+        .get_window(MAIN)
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true));
     let focus =
         tab.services().first().and_then(|s| app.get_webview(s.label())).or_else(|| app.get_webview(SHELL));
-    if let Some(webview) = focus {
+    if let Some(webview) = focus.filter(|_| window_up) {
         let _ = webview.set_focus();
     }
     emit_state(app);
@@ -475,6 +500,46 @@ pub fn open_settings_later(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         show_main(&app);
         let _ = switch_tab(&app, Tab::Settings);
+    });
+}
+
+// ---- Suspending hidden apps ----------------------------------------------------------------------
+
+/// Every minute, suspend apps hidden for `SUSPEND_AFTER`: their page stops running and most of its
+/// memory is released. Opening the tab resumes it where it was.
+pub fn start_suspender(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+            let due: Vec<Service> = {
+                let state = app.state::<AppState>();
+                let inner = state.inner.lock().unwrap();
+                inner
+                    .hidden_since
+                    .iter()
+                    .filter(|(s, since)| {
+                        !matches!(s, Service::Gmail | Service::Calendar)
+                            && !inner.suspended.contains(*s)
+                            && since.elapsed() >= SUSPEND_AFTER
+                    })
+                    .map(|(s, _)| *s)
+                    .collect()
+            };
+            for service in due {
+                let Some(webview) = app.get_webview(service.label()) else { continue };
+                app.state::<AppState>().inner.lock().unwrap().suspended.insert(service);
+                let done_app = app.clone();
+                platform::suspend_webview(&webview, move |ok| {
+                    if ok {
+                        log::info!("{} suspended", service.label());
+                    } else {
+                        // Busy (playing media, for one): try again next minute.
+                        done_app.state::<AppState>().inner.lock().unwrap().suspended.remove(&service);
+                    }
+                });
+            }
+        }
     });
 }
 

@@ -30,6 +30,9 @@ mod fallback {
         Ok(())
     }
     pub fn set_memory_low(_webview: &tauri::Webview, _low: bool) {}
+    pub fn suspend_webview<F: FnOnce(bool) + Send + 'static>(_webview: &tauri::Webview, done: F) {
+        done(false)
+    }
     pub fn set_unread_overlay(_window: &tauri::Window, _count: u32) {}
     pub fn show_toast<F: Fn() + Send + Sync + 'static>(_aumid: &str, title: &str, body: &str, _on_click: F) {
         log::info!("notification: {title}: {body}");
