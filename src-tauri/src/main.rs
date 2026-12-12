@@ -37,6 +37,14 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             views::handle_actions(app, parse_args(argv.iter().skip(1)), true);
         }))
+        // %LOCALAPPDATA%\io.github.rustamgk.mamuk\logs\Mamuk.log
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .max_file_size(1024 * 1024)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
+                .build(),
+        )
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 // Visibility is ours to decide (start minimised to the tray).
@@ -57,6 +65,9 @@ fn main() {
             commands::open_default_apps_settings,
         ])
         .setup(move |app| {
+            log::info!("Mamuk {} starting, args {:?}", app.package_info().version, args);
+            // Release builds abort on panic; leave the reason in the log first.
+            std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
             let handle = app.handle().clone();
             let config_dir = app.path().app_config_dir()?;
             app.manage(AppState::new(config_dir.join("settings.json")));
@@ -64,6 +75,7 @@ fn main() {
             register_with_windows(&handle);
             views::build_main_window(&handle)?;
             tray::create(&handle)?;
+            log::info!("window and tray ready");
 
             let minimized = first_actions.contains(&LaunchAction::StartMinimized);
             if !minimized {
@@ -110,8 +122,9 @@ fn register_with_windows(app: &tauri::AppHandle) {
         }
     }
 
-    if let Err(e) = platform::set_jump_list(APP_ID, &exe) {
-        log::warn!("could not set the jump list: {e}");
+    match platform::set_jump_list(APP_ID, &exe) {
+        Ok(()) => log::info!("jump list set"),
+        Err(e) => log::warn!("could not set the jump list: {e}"),
     }
 
     // Development builds run from target/ and must not take over mailto: links.
