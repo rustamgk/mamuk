@@ -8,10 +8,12 @@ pub enum Service {
     Calendar,
     Tasks,
     Keep,
+    Gemini,
 }
 
 impl Service {
-    pub const ALL: [Service; 4] = [Service::Gmail, Service::Calendar, Service::Tasks, Service::Keep];
+    pub const ALL: [Service; 5] =
+        [Service::Gmail, Service::Calendar, Service::Tasks, Service::Keep, Service::Gemini];
 
     /// Webview label, also used in the Tauri capability files.
     pub fn label(self) -> &'static str {
@@ -20,6 +22,7 @@ impl Service {
             Service::Calendar => "calendar",
             Service::Tasks => "tasks",
             Service::Keep => "keep",
+            Service::Gemini => "gemini",
         }
     }
 
@@ -35,6 +38,7 @@ impl Service {
             Service::Calendar => "calendar.google.com",
             Service::Tasks => "tasks.google.com",
             Service::Keep => "keep.google.com",
+            Service::Gemini => "gemini.google.com",
         }
     }
 
@@ -44,6 +48,7 @@ impl Service {
             Service::Calendar => "https://calendar.google.com/calendar/u/0/r/week",
             Service::Tasks => "https://tasks.google.com/tasks/",
             Service::Keep => "https://keep.google.com/u/0/",
+            Service::Gemini => "https://gemini.google.com/app",
         };
         Url::parse(s).expect("static URL")
     }

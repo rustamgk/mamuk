@@ -6,6 +6,7 @@
 
 pub mod args;
 pub mod badge;
+pub mod hotkey;
 pub mod ics;
 pub mod layout;
 pub mod nav;

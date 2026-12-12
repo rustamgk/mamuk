@@ -1,12 +1,13 @@
 # Architecture and performance choices
 
-Mamuk puts Gmail, Google Calendar, Google Tasks and Google Keep in one Windows 11 window, with three tabs:
+Mamuk puts Gmail, Google Calendar, Google Tasks, Google Keep and Gemini in one Windows 11 window, with four tabs:
 
 | Tab | Content |
 | --- | --- |
 | Home (Ctrl+1) | Calendar on top, Tasks below, with a draggable splitter between them |
 | Mail (Ctrl+2) | Gmail |
 | Keep (Ctrl+3) | Google Keep |
+| Gemini (Ctrl+4) | Gemini |
 
 ## Options considered
 
@@ -28,13 +29,14 @@ main window (Mica backdrop)
 ├── gmail       https://mail.google.com                     created at start
 ├── calendar    https://calendar.google.com                 created at start
 ├── tasks       https://tasks.google.com/tasks/             created when Home is first shown
-└── keep        https://keep.google.com                     created when Keep is first shown
+├── keep        https://keep.google.com                     created when Keep is first shown
+└── gemini      https://gemini.google.com/app               created when Gemini is first shown
 ```
 
-- All webviews share one WebView2 environment and profile (`%LOCALAPPDATA%\io.github.rustamgk.mamuk\EBWebView`). That means one browser process, one GPU process and one network process, and one Google sign-in shared by all four apps.
+- All webviews share one WebView2 environment and profile (`%LOCALAPPDATA%\io.github.rustamgk.mamuk\EBWebView`). That means one browser process, one GPU process and one network process, and one Google sign-in shared by all the apps.
 - The positions come from `mamuk_core::layout::compute`, a pure function that is unit-tested. Rust applies them when the window is resized, so no JavaScript round-trip is involved.
 - Switching tabs shows and hides webviews; nothing reloads. A hidden webview is set to `IsVisible = false`, so Chromium throttles its rendering and timers, and to `MemoryUsageTargetLevel = Low`, so WebView2 trims its memory. Its scripts keep running, so Gmail still raises notifications.
-- Tasks and Keep are created only when first opened. Gmail and Calendar start immediately because their notifications should work from the first minute.
+- Tasks, Keep and Gemini are created only when first opened. Gmail and Calendar start immediately because their notifications should work from the first minute.
 - The shell page has no framework: about 10 KB of HTML, CSS and JavaScript.
 - Release builds use LTO, `opt-level = "s"`, `panic = "abort"` and stripped symbols.
 - The code that can be tested without Windows is in `core/`: link routing, command-line parsing, `.ics` reading, layout and badge drawing. It is tested on Linux in CI, which runs in seconds.
@@ -58,7 +60,9 @@ main window (Mica backdrop)
 | `.ics` files | One event opens a pre-filled "new event" form. A file with several events opens Calendar's import page. |
 | Notifications | An injected script replaces the page's `Notification` API, and Gmail and Calendar alerts become Windows toasts. Clicking a toast opens Mamuk on that message or event by calling the page's own click handler. |
 | Unread count | A red badge on the taskbar button (overlay icon), the count in the window title and the tray tooltip, and a badge on the Mail tab. |
-| Jump list | Right-click the taskbar button for *Compose email*, *New calendar event*, *Mail*, *Calendar and Tasks* and *Keep notes*. |
+| Jump list | Right-click the taskbar button for *Compose email*, *New calendar event*, *Mail*, *Calendar and Tasks*, *Keep notes* and *Gemini*. |
+| Global shortcut | Default Alt+Shift+M, set in Settings or turned off. It shows Mamuk from any app, or hides it when it is already in front. `mamuk_core::hotkey` checks the combination: it needs Ctrl, Alt or Win, so it never blocks plain typing. The default avoids Ctrl+Alt, which is AltGr on many layouts. If another app already holds the combination, Windows refuses it and Settings says so. |
+| Drag and drop | Tauri's file-drop handler is turned off for the Google webviews, so files dragged onto Gmail compose or Keep reach the page as in a browser. |
 | Tray | Closing the window keeps Mamuk running in the notification area. The tray menu has Compose, New event and Quit. |
 | Start with Windows | Optional. Starts minimised to the tray. |
 | Single instance | A second launch, such as a `mailto:` link, a jump list entry or a double-clicked `.ics` file, hands its arguments to the running window. |
@@ -67,7 +71,7 @@ main window (Mica backdrop)
 
 ## Security
 
-- The Google pages can call exactly three app commands: `web_notification`, `unread_changed` and `switch_tab`. These are listed in `src-tauri/capabilities/google.json`. Tauri refuses every other command from those origins.
+- The Google pages (including Gemini) can call exactly three app commands: `web_notification`, `unread_changed` and `switch_tab`. These are listed in `src-tauri/capabilities/google.json`. Tauri refuses every other command from those origins.
 - The local shell page has its own capability with the settings commands.
 - All registry writes are per-user (HKCU) and need no administrator rights. The NSIS uninstaller removes them.
 
@@ -77,4 +81,4 @@ main window (Mica backdrop)
 - **Notifications** have to be enabled inside the apps too: Gmail settings, *Desktop notifications*, and Calendar settings, *Notifications*.
 - **One Google account per app.** Google's account switcher works inside each app; separate side-by-side profiles would need one WebView2 environment per account.
 - **Installers are unsigned** until a code-signing certificate is added in the release workflow, so SmartScreen warns on first run.
-- **Possible next steps:** Tauri's updater plugin for in-app updates; a global hotkey for Compose; Windows Search or Widgets integration; and "Do not disturb" handling, which Windows Focus already does for toasts.
+- **Possible next steps:** Tauri's updater plugin for in-app updates; a second global hotkey for Compose; Windows Search or Widgets integration; and "Do not disturb" handling, which Windows Focus already does for toasts.

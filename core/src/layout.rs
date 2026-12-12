@@ -21,6 +21,7 @@ pub enum Tab {
     Home,
     Mail,
     Keep,
+    Gemini,
     /// Rendered by the shell itself; every service webview is hidden.
     Settings,
 }
@@ -31,12 +32,15 @@ impl Tab {
             Tab::Home => "home",
             Tab::Mail => "mail",
             Tab::Keep => "keep",
+            Tab::Gemini => "gemini",
             Tab::Settings => "settings",
         }
     }
 
+    pub const ALL: [Tab; 5] = [Tab::Home, Tab::Mail, Tab::Keep, Tab::Gemini, Tab::Settings];
+
     pub fn parse(s: &str) -> Option<Tab> {
-        [Tab::Home, Tab::Mail, Tab::Keep, Tab::Settings].into_iter().find(|t| t.as_str() == s)
+        Tab::ALL.into_iter().find(|t| t.as_str() == s)
     }
 
     /// The tab that shows a service.
@@ -45,6 +49,7 @@ impl Tab {
             Service::Gmail => Tab::Mail,
             Service::Calendar | Service::Tasks => Tab::Home,
             Service::Keep => Tab::Keep,
+            Service::Gemini => Tab::Gemini,
         }
     }
 
@@ -53,6 +58,7 @@ impl Tab {
             Tab::Home => &[Service::Calendar, Service::Tasks],
             Tab::Mail => &[Service::Gmail],
             Tab::Keep => &[Service::Keep],
+            Tab::Gemini => &[Service::Gemini],
             Tab::Settings => &[],
         }
     }
@@ -92,7 +98,7 @@ pub fn compute(tab: Tab, width: f64, height: f64, split: f64) -> Layout {
         .into_iter()
         .map(|service| {
             let rect = match (tab, service) {
-                (Tab::Mail, Service::Gmail) | (Tab::Keep, Service::Keep) => {
+                (Tab::Mail, Service::Gmail) | (Tab::Keep, Service::Keep) | (Tab::Gemini, Service::Gemini) => {
                     Some(Rect { x, y: 0.0, width: w, height: h })
                 }
                 (Tab::Home, Service::Calendar) => {
@@ -132,6 +138,9 @@ mod tests {
         let l = compute(Tab::Mail, 1000.0, 700.0, 0.5);
         assert_eq!(l.get(Service::Gmail), Some(Rect { x: 64.0, y: 0.0, width: 936.0, height: 700.0 }));
         assert_eq!(l.bounds.iter().filter(|(_, r)| r.is_some()).count(), 1);
+        let l = compute(Tab::Gemini, 1000.0, 700.0, 0.5);
+        assert_eq!(l.get(Service::Gemini), Some(Rect { x: 64.0, y: 0.0, width: 936.0, height: 700.0 }));
+        assert_eq!(l.bounds.iter().filter(|(_, r)| r.is_some()).count(), 1);
     }
 
     #[test]
@@ -152,9 +161,12 @@ mod tests {
 
     #[test]
     fn tabs_round_trip() {
-        for t in [Tab::Home, Tab::Mail, Tab::Keep, Tab::Settings] {
+        for t in Tab::ALL {
             assert_eq!(Tab::parse(t.as_str()), Some(t));
         }
         assert_eq!(Tab::of(Service::Tasks), Tab::Home);
+        for s in Service::ALL {
+            assert!(Tab::of(s).services().contains(&s));
+        }
     }
 }

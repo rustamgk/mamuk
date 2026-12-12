@@ -114,12 +114,13 @@ pub fn set_jump_list(aumid: &str, exe: &Path) -> Result<(), String> {
     };
     use windows::core::{HSTRING, Interface};
 
-    const TASKS: [(&str, &str); 5] = [
+    const TASKS: [(&str, &str); 6] = [
         ("Compose email", "--compose"),
         ("New calendar event", "--new-event"),
         ("Mail", "--mail"),
         ("Calendar and Tasks", "--home"),
         ("Keep notes", "--keep"),
+        ("Gemini", "--gemini"),
     ];
 
     let exe = HSTRING::from(exe.as_os_str());

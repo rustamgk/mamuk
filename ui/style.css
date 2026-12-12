@@ -71,6 +71,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 }
 .row button:hover { background: var(--hover); }
 .keys { color: var(--muted); }
+.shortcut { display: flex; gap: 6px; flex: none; align-items: center; }
+.shortcut input {
+  width: 170px; text-align: center; font: inherit; color: var(--fg); background: var(--card); cursor: pointer;
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; caret-color: transparent;
+}
+.shortcut input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.error { color: #c5221f; }
+@media (prefers-color-scheme: dark) { .error { color: #f28b82; } }
 kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 12px "Segoe UI", sans-serif; }
 code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
 .about { color: var(--muted); font-size: 12px; margin-top: 32px; max-width: 820px; }

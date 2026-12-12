@@ -132,6 +132,9 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
     let builder = WebviewBuilder::new(service.label(), WebviewUrl::External(service.home_url()))
         .initialization_script(GOOGLE_JS)
         .zoom_hotkeys_enabled(true)
+        // Tauri's own file-drop handler replaces WebView2's and swallows HTML5 drops, which
+        // would stop attachments dragged into Gmail compose or images into Keep.
+        .disable_drag_drop_handler()
         .on_navigation(move |url| match policy.lock().unwrap().decide(url) {
             NavDecision::Allow => true,
             NavDecision::Route(target, url) => {

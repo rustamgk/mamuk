@@ -29,6 +29,7 @@ function render(next) {
   $("#closeToTray").checked = state.settings.closeToTray;
   $("#notifications").checked = state.settings.notifications;
   $("#version").textContent = state.version;
+  if (!recording) $("#shortcut").value = state.settings.globalShortcut;
   const status = $("#defaultStatus");
   if (state.defaultMailApp) {
     status.innerHTML = '<span class="ok">Mamuk opens your email links.</span> Calendar links and <code>.ics</code> files can be set on the same Settings page.';
@@ -103,10 +104,62 @@ $("#registerDefaults").addEventListener("click", () =>
   invoke("register_default_apps").catch((err) => alert(`Could not register Mamuk: ${err}`)),
 );
 
+// ---- Global shortcut ------------------------------------------------------------------------
+// The box records a combination: modifiers plus the key's KeyboardEvent.code (KeyM, Digit1, F5).
+// Rust checks and registers it (mamuk_core::hotkey) and returns the canonical form.
+const shortcutBox = $("#shortcut");
+const shortcutHint = $("#shortcutHint");
+const hintText = shortcutHint.textContent;
+let recording = false;
+
+const modifiersOf = (e) =>
+  [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win"].filter(Boolean);
+const keyName = (code) => code.replace(/^Key(?=.$)/, "").replace(/^Digit/, "");
+const isModifier = (code) => /^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(code);
+
+async function setShortcut(value) {
+  try {
+    render(await invoke("update_settings", { globalShortcut: value }));
+    shortcutHint.textContent = hintText;
+    shortcutHint.classList.remove("error");
+  } catch (err) {
+    shortcutHint.textContent = String(err);
+    shortcutHint.classList.add("error");
+    shortcutBox.value = state.settings.globalShortcut;
+  }
+}
+
+shortcutBox.addEventListener("focus", () => {
+  recording = true;
+  shortcutBox.value = "";
+  shortcutBox.placeholder = "Press keys…";
+});
+shortcutBox.addEventListener("blur", () => {
+  recording = false;
+  shortcutBox.placeholder = "Off";
+  shortcutBox.value = state.settings.globalShortcut;
+});
+shortcutBox.addEventListener("keydown", (e) => {
+  // Keep the keys away from the tab shortcuts below and from the page.
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === "Escape") return shortcutBox.blur();
+  const mods = modifiersOf(e);
+  if (isModifier(e.code)) {
+    shortcutBox.value = mods.length ? `${mods.join("+")}+…` : "";
+    return;
+  }
+  const combo = [...mods, keyName(e.code)].join("+");
+  shortcutBox.blur();
+  setShortcut(combo);
+});
+$("#shortcutOff").addEventListener("click", () => setShortcut(""));
+$("#shortcutDefault").addEventListener("click", () => setShortcut("Alt+Shift+M"));
+
 // ---- Keyboard -------------------------------------------------------------------------------
 window.addEventListener("keydown", (e) => {
   if (!e.ctrlKey || e.altKey || e.shiftKey) return;
-  const tab = { "1": "home", "2": "mail", "3": "keep" }[e.key];
+  const tab = { "1": "home", "2": "mail", "3": "keep", "4": "gemini" }[e.key];
   if (tab) {
     e.preventDefault();
     switchTab(tab);

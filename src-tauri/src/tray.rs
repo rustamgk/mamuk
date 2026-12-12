@@ -2,6 +2,7 @@
 
 use crate::views::{handle_actions, show_main};
 use mamuk_core::LaunchAction;
+use mamuk_core::layout::Tab;
 use mamuk_core::service::{Service, compose_url, new_event_url};
 use tauri::AppHandle;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -13,9 +14,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Mamuk", true, None::<&str>)?;
     let compose = MenuItem::with_id(app, "compose", "Compose email", true, None::<&str>)?;
     let event = MenuItem::with_id(app, "new-event", "New calendar event", true, None::<&str>)?;
+    let gemini = MenuItem::with_id(app, "gemini", "Ask Gemini", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Mamuk", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &compose, &event, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &compose, &event, &gemini, &separator, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY)
         .tooltip("Mamuk")
@@ -29,6 +31,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "new-event" => {
                 handle_actions(app, vec![LaunchAction::Navigate(Service::Calendar, new_event_url())], true)
             }
+            "gemini" => handle_actions(app, vec![LaunchAction::Open(Tab::Gemini)], true),
             "quit" => app.exit(0),
             _ => {}
         })

@@ -1,5 +1,6 @@
 //! User settings, stored as JSON in the app's config folder (%APPDATA%\io.github.rustamgk.mamuk).
 
+use mamuk_core::hotkey::DEFAULT_SHORTCUT;
 use mamuk_core::layout::{DEFAULT_SPLIT, Tab, clamp_split};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,9 @@ pub struct Settings {
     pub split: f64,
     /// Tab shown at the next start.
     pub last_tab: String,
+    /// Global shortcut that shows or hides the window from any app, in the canonical form of
+    /// `mamuk_core::hotkey`. Empty means off.
+    pub global_shortcut: String,
 }
 
 impl Default for Settings {
@@ -24,6 +28,7 @@ impl Default for Settings {
             notifications: true,
             split: DEFAULT_SPLIT,
             last_tab: Tab::Home.as_str().into(),
+            global_shortcut: DEFAULT_SHORTCUT.into(),
         }
     }
 }
@@ -77,6 +82,7 @@ mod tests {
         let s = Settings::load(&path);
         assert!(!s.close_to_tray);
         assert!(s.notifications);
+        assert_eq!(s.global_shortcut, DEFAULT_SHORTCUT);
         assert_eq!(s.split, mamuk_core::layout::MAX_SPLIT);
 
         s.save(&path);

@@ -42,6 +42,7 @@ fn parse_one(arg: &str) -> Option<LaunchAction> {
         "--home" | "--calendar" | "--tasks" => LaunchAction::Open(Tab::Home),
         "--mail" => LaunchAction::Open(Tab::Mail),
         "--keep" | "--notes" => LaunchAction::Open(Tab::Keep),
+        "--gemini" => LaunchAction::Open(Tab::Gemini),
         "--settings" => LaunchAction::Open(Tab::Settings),
         _ if lower.starts_with("mailto:") => LaunchAction::Navigate(Service::Gmail, mailto_to_gmail(arg)),
         _ if lower.starts_with("webcal://") || lower.starts_with("webcals://") => {
@@ -84,6 +85,7 @@ mod tests {
     fn flags() {
         assert_eq!(parse_args(["--minimized"]), vec![LaunchAction::StartMinimized]);
         assert_eq!(parse_args(["--keep"]), vec![LaunchAction::Open(Tab::Keep)]);
+        assert_eq!(parse_args(["--gemini"]), vec![LaunchAction::Open(Tab::Gemini)]);
         assert_eq!(parse_args(["--compose"]), vec![LaunchAction::Navigate(Service::Gmail, compose_url())]);
     }
 

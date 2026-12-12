@@ -4,6 +4,7 @@
 mod commands;
 mod platform;
 mod settings;
+mod shortcut;
 mod tray;
 mod views;
 
@@ -53,6 +54,7 @@ fn main() {
         )
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_opener::init())
+        .plugin(shortcut::plugin())
         .invoke_handler(tauri::generate_handler![
             commands::web_notification,
             commands::unread_changed,
@@ -75,6 +77,7 @@ fn main() {
             register_with_windows(&handle);
             views::build_main_window(&handle)?;
             tray::create(&handle)?;
+            shortcut::register_saved(&handle);
             log::info!("window and tray ready");
 
             let minimized = first_actions.contains(&LaunchAction::StartMinimized);

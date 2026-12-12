@@ -18,6 +18,7 @@ serde_json = "1"
 # "unstable" enables several webviews in one window (the shell plus one per Google app).
 tauri = { version = "2.13", features = ["unstable", "tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"

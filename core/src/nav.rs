@@ -206,6 +206,8 @@ mod tests {
         );
         let meet = u("https://meet.google.com/abc-defg-hij");
         assert_eq!(decide_new_window(Service::Calendar, &meet), NewWindowDecision::External(meet));
+        let chat = u("https://gemini.google.com/app/abc123");
+        assert_eq!(decide_new_window(Service::Keep, &chat), NewWindowDecision::Route(Service::Gemini, chat));
         let gmail = u("https://mail.google.com/mail/u/0/#inbox/1");
         assert_eq!(
             decide_new_window(Service::Tasks, &gmail),

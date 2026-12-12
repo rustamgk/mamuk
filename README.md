@@ -1,10 +1,11 @@
 # Mamuk
 
-Gmail, Google Calendar, Google Tasks and Google Keep in one lightweight Windows 11 desktop app. It is written in Rust with [Tauri 2](https://v2.tauri.app) on the system WebView2 runtime.
+Gmail, Google Calendar, Google Tasks, Google Keep and Gemini in one lightweight Windows 11 desktop app. It is written in Rust with [Tauri 2](https://v2.tauri.app) on the system WebView2 runtime.
 
 - **Home**: Calendar on top and Tasks below, with a draggable splitter between them
 - **Mail**: Gmail
 - **Keep**: Google Keep notes
+- **Gemini**: Google's AI assistant, signed in with the same account
 
 Windows integration:
 
@@ -12,6 +13,7 @@ Windows integration:
 - Gmail and Calendar alerts appear as Windows notifications.
 - The taskbar button shows an unread badge and has a jump list.
 - Mamuk can run in the tray and start with Windows.
+- A global shortcut (default **Alt+Shift+M**, changeable in Settings) brings Mamuk forward from any app and hides it again.
 - The window uses the Mica backdrop.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, the performance choices and the known limits.
@@ -20,7 +22,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, the performance
 
 Download the latest `Mamuk_x.y.z_x64-setup.exe` (per-user, no admin rights) or `.msi` from [Releases](https://github.com/rustamgk/mamuk/releases). After the first start:
 
-1. Sign in to Google once. All four apps share the session.
+1. Sign in to Google once. All the apps share the session.
 2. To get notifications, turn on *Desktop notifications* in Gmail settings and in Calendar settings.
 3. To open email links in Mamuk, go to **Settings** (bottom of the sidebar), choose **Set as default…**, and pick Mamuk for `MAILTO`, `WEBCAL` and `.ics`.
 
@@ -62,4 +64,4 @@ On Linux or WSL you can run `cargo test -p mamuk-core`. A cross-platform `cargo 
 
 ## Disclaimer
 
-Mamuk is not affiliated with Google. Gmail, Google Calendar, Google Tasks and Google Keep are trademarks of Google LLC. Mamuk displays Google's own web apps and does not access your data through any other channel.
+Mamuk is not affiliated with Google. Gmail, Google Calendar, Google Tasks, Google Keep and Gemini are trademarks of Google LLC. Mamuk displays Google's own web apps and does not access your data through any other channel.

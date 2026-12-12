@@ -73,12 +73,12 @@
     },
   };
 
-  // ---- Ctrl+1/2/3 switch tabs from inside any app ---------------------------------------------
+  // ---- Ctrl+1 to Ctrl+4 switch tabs from inside any app ---------------------------------------
   window.addEventListener(
     "keydown",
     (e) => {
       if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
-      const tab = { "1": "home", "2": "mail", "3": "keep" }[e.key];
+      const tab = { "1": "home", "2": "mail", "3": "keep", "4": "gemini" }[e.key];
       if (!tab) return;
       e.preventDefault();
       e.stopImmediatePropagation();

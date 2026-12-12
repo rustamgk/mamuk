@@ -1,5 +1,5 @@
 //! Commands callable from JavaScript. The capability files decide which webview may call which:
-//! the Google pages only get `web_notification` and `unread_changed`.
+//! the Google pages only get `web_notification`, `unread_changed` and `switch_tab`.
 
 use crate::platform;
 use crate::views::{self, AppState, ShellState};
@@ -57,12 +57,14 @@ pub fn set_split(app: AppHandle, split: f64, persist: bool) {
     views::apply_layout(&app);
 }
 
+/// Async, so it runs off the UI thread: registering a global shortcut waits for the UI thread.
 #[tauri::command]
-pub fn update_settings(
+pub async fn update_settings(
     app: AppHandle,
     close_to_tray: Option<bool>,
     notifications: Option<bool>,
     autostart: Option<bool>,
+    global_shortcut: Option<String>,
 ) -> CmdResult<ShellState> {
     app.state::<AppState>().update_settings(|s| {
         if let Some(v) = close_to_tray {
@@ -72,6 +74,9 @@ pub fn update_settings(
             s.notifications = v;
         }
     });
+    if let Some(input) = global_shortcut {
+        crate::shortcut::change(&app, &input)?;
+    }
     if let Some(enable) = autostart {
         let launcher = app.autolaunch();
         let result = if enable { launcher.enable() } else { launcher.disable() };
