@@ -548,8 +548,17 @@ pub fn set_unread(app: &AppHandle, count: u32) {
 pub fn reload_tab(app: &AppHandle) {
     let tab = app.state::<AppState>().inner.lock().unwrap().tab;
     for service in tab.services() {
-        if let Some(webview) = app.get_webview(service.label()) {
-            let _ = webview.eval("location.reload()");
+        let Some(webview) = app.get_webview(service.label()) else { continue };
+        // A page that is not the app itself (a pop-out view that ended up in the tab, an error
+        // page) would only reload into the same state: start the app again instead.
+        match webview.url() {
+            Ok(url) if mamuk_core::nav::is_app_page(*service, &url) => {
+                let _ = webview.eval("location.reload()");
+            }
+            _ => {
+                log::info!("{} reloaded from its start page", service.label());
+                let _ = webview.navigate(service.home_url());
+            }
         }
     }
 }

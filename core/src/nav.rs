@@ -94,11 +94,26 @@ pub fn decide_new_window(from: Service, url: &Url) -> NewWindowDecision {
 
 /// Same-app pages that belong in a separate window.
 fn is_popup_view(service: Service, url: &Url) -> bool {
+    !is_app_page(service, url)
+}
+
+/// Whether `url` is the app itself, fit for its tab, as opposed to one of its stand-alone views.
+/// Gmail is strict: only the main app with a `#` location (a folder or message, as a notification
+/// opens) counts. Its print view (`?view=pt`), pop-out windows (`/popout`), attachments and the
+/// like would replace the whole of Gmail in the tab.
+pub fn is_app_page(service: Service, url: &Url) -> bool {
+    if !url.host_str().is_some_and(|h| service.owns_host(h)) {
+        return false;
+    }
     match service {
-        // ?view=pt (print), cm (compose), btop (pop-out), att (attachment), om (original), ...
-        Service::Gmail => url.query_pairs().any(|(k, _)| k == "view"),
-        Service::Calendar => url.path().contains("/print"),
-        _ => false,
+        Service::Gmail => {
+            url.path().starts_with("/mail/")
+                && !url.path().contains("popout")
+                && !url.query_pairs().any(|(k, _)| k == "view")
+                && url.fragment().is_some_and(|f| !f.is_empty())
+        }
+        Service::Calendar => !url.path().contains("/print"),
+        _ => true,
     }
 }
 
@@ -171,18 +186,6 @@ mod tests {
         let mut p = NavPolicy::new(Service::Gmail);
         let url = u("https://example.com/news");
         assert_eq!(p.decide(&url), NavDecision::External(url));
-        let message = u("https://mail.google.com/mail/u/0/#inbox/FMfcgzQ");
-        assert_eq!(
-            decide_new_window(Service::Gmail, &message),
-            NewWindowDecision::Route(Service::Gmail, message)
-        );
-        let event = u("https://calendar.google.com/calendar/u/0/r/eventedit/abc");
-        assert_eq!(
-            decide_new_window(Service::Calendar, &event),
-            NewWindowDecision::Route(Service::Calendar, event)
-        );
-        let print = u("https://calendar.google.com/calendar/u/0/r/print");
-        assert_eq!(decide_new_window(Service::Calendar, &print), NewWindowDecision::Popup);
         let meet = u("https://meet.google.com/abc-defg-hij");
         assert_eq!(p.decide(&meet), NavDecision::External(meet));
     }
@@ -249,6 +252,12 @@ mod tests {
             decide_new_window(Service::Calendar, &event),
             NewWindowDecision::Route(Service::Calendar, event)
         );
+        let popout = u("https://mail.google.com/mail/u/0/popout?ver=1&search=inbox&th=%23thread-f%3A1");
+        assert_eq!(decide_new_window(Service::Gmail, &popout), NewWindowDecision::Popup);
+        let bare = u("https://mail.google.com/mail/u/0/?ui=2&ik=abc&attid=0.1");
+        assert_eq!(decide_new_window(Service::Gmail, &bare), NewWindowDecision::Popup);
+        assert!(is_app_page(Service::Gmail, &Service::Gmail.home_url()));
+        assert!(!is_app_page(Service::Gmail, &popout));
         let print = u("https://calendar.google.com/calendar/u/0/r/print");
         assert_eq!(decide_new_window(Service::Calendar, &print), NewWindowDecision::Popup);
         let meet = u("https://meet.google.com/abc-defg-hij");
