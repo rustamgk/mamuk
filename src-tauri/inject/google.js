@@ -4,6 +4,9 @@
 //    become native Windows toasts. Clicking a toast calls the page's own onclick handler, which
 //    opens the message or event, exactly as in a browser.
 // 2. On Gmail, reports the inbox unread count for the taskbar badge and the tray tooltip.
+// 3. Links that leave Google (in a message, a note or an event) are handed to the app, which opens
+//    them in the default browser. Gmail opens them through script windows that WebView2 does not
+//    always report, so the click itself is taken.
 (() => {
   if (window.top !== window || window.__mamuk) return;
 
@@ -86,6 +89,33 @@
     },
     true,
   );
+
+  // ---- Links that leave Google ----------------------------------------------------------------
+  // Google's own apps keep their links; Mamuk routes those through its tabs already.
+  const google = /(^|\.)(mail|calendar|tasks|keep|gemini|drive|docs|accounts|myaccount|support)\.google\.com$/;
+  const linkOf = (e) => {
+    const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (!a) return null;
+    let url;
+    try {
+      url = new URL(a.href, location.href);
+    } catch {
+      return null;
+    }
+    if (!/^https?:$/.test(url.protocol) || google.test(url.hostname)) return null;
+    return url;
+  };
+  const takeLink = (e) => {
+    if (e.type === "click" && e.button !== 0) return;
+    if (e.type === "auxclick" && e.button !== 1) return;
+    const url = linkOf(e);
+    if (!url) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    invoke("open_link", { url: url.href });
+  };
+  window.addEventListener("click", takeLink, true);
+  window.addEventListener("auxclick", takeLink, true);
 
   // ---- Gmail unread count ---------------------------------------------------------------------
   if (location.host !== "mail.google.com") return;

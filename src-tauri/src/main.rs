@@ -63,6 +63,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::web_notification,
             commands::unread_changed,
+            commands::open_link,
             commands::get_state,
             commands::switch_tab,
             commands::set_split,

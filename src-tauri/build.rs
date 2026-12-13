@@ -5,6 +5,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "web_notification",
             "unread_changed",
+            "open_link",
             "get_state",
             "switch_tab",
             "set_split",

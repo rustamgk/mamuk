@@ -191,23 +191,27 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
                 false
             }
         })
-        .on_new_window(move |url, features| match decide_new_window(service, &url) {
-            NewWindowDecision::Popup => match open_popup(&popup_app, service, features) {
-                Ok(window) => NewWindowResponse::Create { window },
-                Err(e) => {
-                    log::warn!("popup: {e}");
+        .on_new_window(move |url, features| {
+            let decision = decide_new_window(service, &url);
+            log_new_window(service, &url, &decision);
+            match decision {
+                NewWindowDecision::Popup => match open_popup(&popup_app, service, features) {
+                    Ok(window) => NewWindowResponse::Create { window },
+                    Err(e) => {
+                        log::warn!("popup: {e}");
+                        NewWindowResponse::Deny
+                    }
+                },
+                NewWindowDecision::Route(target, url) => {
+                    navigate_later(&popup_app, target, url);
                     NewWindowResponse::Deny
                 }
-            },
-            NewWindowDecision::Route(target, url) => {
-                navigate_later(&popup_app, target, url);
-                NewWindowResponse::Deny
+                NewWindowDecision::External(url) => {
+                    open_external(&popup_app, &url);
+                    NewWindowResponse::Deny
+                }
+                NewWindowDecision::Deny => NewWindowResponse::Deny,
             }
-            NewWindowDecision::External(url) => {
-                open_external(&popup_app, &url);
-                NewWindowResponse::Deny
-            }
-            NewWindowDecision::Deny => NewWindowResponse::Deny,
         })
         .on_download(move |_webview, event| {
             if let DownloadEvent::Finished { path: Some(path), success: true, .. } = event {
@@ -387,6 +391,28 @@ fn open_popup(
         }
     });
     Ok(window)
+}
+
+/// Logs a new-window request by host, never the full address.
+fn log_new_window(from: Service, url: &Url, decision: &NewWindowDecision) {
+    let kind = match decision {
+        NewWindowDecision::Popup => "popup",
+        NewWindowDecision::Route(..) => "tab",
+        NewWindowDecision::External(_) => "browser",
+        NewWindowDecision::Deny => "denied",
+    };
+    log::info!("{} asked for a window: {} -> {kind}", from.label(), url.host_str().unwrap_or(url.scheme()));
+}
+
+/// A link the page handed over (inject/google.js): decided like a new-window request.
+pub fn open_link(app: &AppHandle, from: Service, url: Url) {
+    match decide_new_window(from, &url) {
+        NewWindowDecision::External(url) => open_external(app, &url),
+        NewWindowDecision::Route(target, url) => navigate_later(app, target, url),
+        NewWindowDecision::Popup | NewWindowDecision::Deny => {
+            log::info!("{} link to {} ignored", from.label(), url.host_str().unwrap_or_default());
+        }
+    }
 }
 
 fn close_later(app: &AppHandle, label: &str) {

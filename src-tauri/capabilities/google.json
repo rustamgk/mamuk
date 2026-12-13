@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "google",
-  "description": "The Google web apps. They may only raise notifications, report the unread count and switch tabs (Ctrl+1 to Ctrl+5); nothing else of the app is reachable from them.",
+  "description": "The Google web apps. They may only raise notifications, report the unread count, open links that leave Google and switch tabs (Ctrl+1 to Ctrl+5); nothing else of the app is reachable from them.",
   "local": false,
   "webviews": [
     "gmail",
@@ -25,6 +25,7 @@
   "permissions": [
     "allow-web-notification",
     "allow-unread-changed",
+    "allow-open-link",
     "allow-switch-tab"
   ]
 }

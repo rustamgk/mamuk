@@ -37,6 +37,19 @@ pub fn unread_changed(app: AppHandle, webview: Webview, count: u32) {
     }
 }
 
+/// A link clicked in a Google page that leaves Google (see inject/google.js). Only http(s) links
+/// are taken; they go where a new-window request for them would: the browser or another tab.
+#[tauri::command]
+pub fn open_link(app: AppHandle, webview: Webview, url: String) -> CmdResult {
+    let service = Service::from_label(webview.label()).ok_or("not a Google page")?;
+    let url = url::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("only web links".into());
+    }
+    views::open_link(&app, service, url);
+    Ok(())
+}
+
 // ---- From the shell -----------------------------------------------------------------------------
 
 #[tauri::command]
