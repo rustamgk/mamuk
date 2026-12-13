@@ -16,6 +16,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::utils::config::WindowEffectsConfig;
 use tauri::webview::{DownloadEvent, NewWindowResponse, WebviewBuilder};
@@ -190,8 +191,14 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
                 false
             }
         })
-        .on_new_window(move |url, _features| match decide_new_window(service, &url) {
-            NewWindowDecision::Popup => NewWindowResponse::Allow,
+        .on_new_window(move |url, features| match decide_new_window(service, &url) {
+            NewWindowDecision::Popup => match open_popup(&popup_app, service, features) {
+                Ok(window) => NewWindowResponse::Create { window },
+                Err(e) => {
+                    log::warn!("popup: {e}");
+                    NewWindowResponse::Deny
+                }
+            },
             NewWindowDecision::Route(target, url) => {
                 navigate_later(&popup_app, target, url);
                 NewWindowResponse::Deny
@@ -332,9 +339,64 @@ fn navigate_later(app: &AppHandle, service: Service, url: Url) {
 }
 
 pub fn open_external(app: &AppHandle, url: &Url) {
-    if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
-        log::warn!("open {url}: {e}");
+    match app.opener().open_url(url.as_str(), None::<&str>) {
+        Ok(()) => log::info!("opened a {} link in the browser", url.host_str().unwrap_or(url.scheme())),
+        Err(e) => log::warn!("open {url}: {e}"),
     }
+}
+
+/// A window a Google page asked for. Gmail opens every link in a message as an empty
+/// `about:blank` window that it then sends to the link, so each navigation in the popup is decided
+/// like a new-window request: links leave for the browser or another tab and the popup closes;
+/// print views, pop-out compose and sign-in stay. The window shows only if it is still open after
+/// a moment, so a link does not flash an empty window.
+fn open_popup(
+    app: &AppHandle,
+    from: Service,
+    features: tauri::webview::NewWindowFeatures,
+) -> tauri::Result<tauri::WebviewWindow> {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    let label = format!("popup-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let nav_app = app.clone();
+    let nav_label = label.clone();
+    let blank = Url::parse("about:blank").expect("valid URL");
+    let window = tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(blank))
+        .window_features(features)
+        .title("Mamuk")
+        .visible(false)
+        .on_navigation(move |url| {
+            match decide_new_window(from, url) {
+                NewWindowDecision::Popup => return true,
+                NewWindowDecision::Route(target, url) => navigate_later(&nav_app, target, url),
+                NewWindowDecision::External(url) => open_external(&nav_app, &url),
+                NewWindowDecision::Deny => {}
+            }
+            close_later(&nav_app, &nav_label);
+            false
+        })
+        .on_document_title_changed(|webview, title| {
+            let _ = webview.set_title(&title);
+        })
+        .build()?;
+    let show_app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        if let Some(window) = show_app.get_webview_window(&label) {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    });
+    Ok(window)
+}
+
+fn close_later(app: &AppHandle, label: &str) {
+    let app = app.clone();
+    let label = label.to_string();
+    tauri::async_runtime::spawn(async move {
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.destroy();
+        }
+    });
 }
 
 pub fn show_main(app: &AppHandle) {
