@@ -382,6 +382,13 @@ fn open_popup(
             let _ = webview.set_title(&title);
         })
         .build()?;
+    // Gmail closes its message windows itself after Archive or Delete.
+    let close_app = app.clone();
+    let close_label = label.clone();
+    platform::on_close_requested(window.as_ref(), move || {
+        log::info!("{close_label} closed by the page");
+        close_later(&close_app, &close_label);
+    });
     let show_app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(700));
@@ -393,7 +400,7 @@ fn open_popup(
     Ok(window)
 }
 
-/// Logs a new-window request by host, never the full address.
+/// Logs a new-window request by host, path and query names, never the query values or fragment.
 fn log_new_window(from: Service, url: &Url, decision: &NewWindowDecision) {
     let kind = match decision {
         NewWindowDecision::Popup => "popup",
@@ -401,7 +408,15 @@ fn log_new_window(from: Service, url: &Url, decision: &NewWindowDecision) {
         NewWindowDecision::External(_) => "browser",
         NewWindowDecision::Deny => "denied",
     };
-    log::info!("{} asked for a window: {} -> {kind}", from.label(), url.host_str().unwrap_or(url.scheme()));
+    let keys: Vec<String> = url.query_pairs().map(|(k, _)| k.into_owned()).collect();
+    log::info!(
+        "{} asked for a window: {}{} [{}]{} -> {kind}",
+        from.label(),
+        url.host_str().unwrap_or(url.scheme()),
+        url.path(),
+        keys.join(","),
+        if url.fragment().is_some() { " #" } else { "" },
+    );
 }
 
 /// A link the page handed over (inject/google.js): decided like a new-window request.

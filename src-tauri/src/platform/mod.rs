@@ -30,6 +30,7 @@ mod fallback {
         Ok(())
     }
     pub fn set_memory_low(_webview: &tauri::Webview, _low: bool) {}
+    pub fn on_close_requested<F: Fn() + Send + 'static>(_webview: &tauri::Webview, _f: F) {}
     pub fn suspend_webview<F: FnOnce(bool) + Send + 'static>(_webview: &tauri::Webview, done: F) {
         done(false)
     }

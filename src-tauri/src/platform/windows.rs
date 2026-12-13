@@ -407,6 +407,26 @@ pub fn suspend_webview<F: FnOnce(bool) + Send + 'static>(webview: &tauri::Webvie
     }
 }
 
+/// Runs `f` when the page calls `window.close()`. WebView2 leaves that to the host, and wry only
+/// tears down the webview, so a window Gmail closes after Archive or Delete would stay open.
+pub fn on_close_requested<F: Fn() + Send + 'static>(webview: &tauri::Webview, f: F) {
+    use webview2_com::WindowCloseRequestedEventHandler;
+    let result = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        let handler = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+            f();
+            Ok(())
+        }));
+        let mut token = 0i64;
+        if let Err(e) = core.add_WindowCloseRequested(&handler, &mut token) {
+            log::warn!("close events: {e}");
+        }
+    });
+    if let Err(e) = result {
+        log::warn!("close events: {e}");
+    }
+}
+
 pub fn set_memory_low(webview: &tauri::Webview, low: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
