@@ -117,6 +117,22 @@
   window.addEventListener("click", takeLink, true);
   window.addEventListener("auxclick", takeLink, true);
 
+  // ---- One message window -------------------------------------------------------------------
+  // Gmail opens the message a notification points to (and "Open in new window") as a pop-out.
+  // Keep a single one: a new pop-out closes the last.
+  if (location.host === "mail.google.com") {
+    const open = window.open;
+    let popout = null;
+    window.open = function (url, ...rest) {
+      if (!/\/popout(\?|$)/.test(String(url ?? ""))) return open.call(window, url, ...rest);
+      try {
+        if (popout && !popout.closed) popout.close();
+      } catch {}
+      popout = open.call(window, url, ...rest);
+      return popout;
+    };
+  }
+
   // ---- Gmail unread count ---------------------------------------------------------------------
   if (location.host !== "mail.google.com") return;
 

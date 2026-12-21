@@ -195,13 +195,21 @@ fn create_service_webview(app: &AppHandle, window: &Window, service: Service) ->
             let decision = decide_new_window(service, &url);
             log_new_window(service, &url, &decision);
             match decision {
-                NewWindowDecision::Popup => match open_popup(&popup_app, service, features) {
-                    Ok(window) => NewWindowResponse::Create { window },
-                    Err(e) => {
-                        log::warn!("popup: {e}");
-                        NewWindowResponse::Deny
+                // An empty window that Gmail then sends to a link: a Mamuk window, so that address
+                // is decided too.
+                NewWindowDecision::Popup if url.scheme() == "about" => {
+                    match open_popup(&popup_app, service, features) {
+                        Ok(window) => NewWindowResponse::Create { window },
+                        Err(e) => {
+                            log::warn!("popup: {e}");
+                            NewWindowResponse::Deny
+                        }
                     }
-                },
+                }
+                // A real page that belongs in its own window, such as the message a notification
+                // opens: WebView2's own window, which keeps Gmail's link to its opener and closes
+                // itself after Archive or Delete. A Mamuk window left these pages stuck loading.
+                NewWindowDecision::Popup => NewWindowResponse::Allow,
                 NewWindowDecision::Route(target, url) => {
                     navigate_later(&popup_app, target, url);
                     NewWindowResponse::Deny
